@@ -19,7 +19,7 @@ export interface FlagSpec {
   dir: 'h' | 'v';
   stripes: readonly string[];
   ratios?: readonly number[];
-  symbol?: 'circle' | 'cross' | 'nordic' | 'diamond' | 'star' | 'sun' | 'checker' | 'stgeorge' | 'canton' | 'crescent';
+  symbol?: 'circle' | 'cross' | 'nordic' | 'diamond' | 'star' | 'sun' | 'checker' | 'stgeorge' | 'canton' | 'crescent' | 'stars';
   symbolColor?: string;
   symbolColor2?: string;
 }
@@ -160,6 +160,12 @@ const STYLES: readonly NameStyle[] = [
     surnameStarts: ['Ash', 'Brad', 'Carr', 'Dun', 'Glen', 'Har', 'Kil', 'Mor', 'Pen', 'Tre', 'Whit', 'Fair'],
     surnameEnds: ['ley', 'ton', 'ford', 'wood', 'more', 'ham', 'well', 'by', 'son', 'gan'],
   },
+  {
+    id: 'american',
+    firstNames: ['Jalen', 'Tyrese', 'Darius', 'Marcus', 'Brandon', 'Devin', 'Malik', 'Trey', 'Isaiah', 'Josh', 'Cameron', 'Zion', 'Kendrick', 'Austin', 'Tyler', 'Andre', 'Jamal', 'Terrell', 'Cody', 'Derrick', 'Keegan', 'Jaylen', 'DeShawn', 'Caleb'],
+    surnameStarts: ['John', 'Will', 'Jack', 'Robin', 'Thomp', 'Harr', 'Wash', 'Bark', 'Cole', 'Mitch', 'Brook', 'Hay', 'Gil', 'Simm', 'Cart', 'Hold', 'Ell', 'Morr'],
+    surnameEnds: ['son', 'iams', 'ington', 'er', 'ell', 'man', 'en', 'ley', 'ins', 'ton', 'ard', 'ock'],
+  },
 ];
 
 export const NAME_STYLES: Record<string, NameStyle> = Object.fromEntries(STYLES.map((s) => [s.id, s]));
@@ -190,6 +196,8 @@ export const REGIONS: readonly Region[] = [
   { id: 'nl', name: 'Paesi Bassi', code: 'NED', style: 'dutch', weight: 1, flag: h('#ae1c28', '#ffffff', '#21468b') },
   { id: 'gb', name: 'Gran Bretagna', code: 'GBR', style: 'english', weight: 2, flag: { ...h('#012169'), symbol: 'cross', symbolColor: '#c8102e' } },
   { id: 'pt', name: 'Portogallo', code: 'POR', style: 'portuguese', weight: 1, flag: { ...v('#046a38', '#da291c'), ratios: [2, 3], symbol: 'circle', symbolColor: '#ffe900' } },
+  // Americans: almost all in the NBA, a few in European clubs (as in reality, but fewer).
+  { id: 'us', name: 'Stati Uniti', code: 'USA', style: 'american', weight: 6, flag: { ...h('#b22234', '#ffffff', '#b22234', '#ffffff', '#b22234', '#ffffff', '#b22234', '#ffffff', '#b22234', '#ffffff', '#b22234', '#ffffff', '#b22234'), symbol: 'stars', symbolColor: '#ffffff' } },
   { id: 'ca', name: 'Canada', code: 'CAN', style: 'english', weight: 5, flag: { ...v('#d52b1e', '#ffffff', '#d52b1e'), ratios: [1, 2, 1] } },
   { id: 'au', name: 'Australia', code: 'AUS', style: 'english', weight: 4, flag: { ...h('#012169'), symbol: 'canton', symbolColor: '#c8102e' } },
   { id: 'ar', name: 'Argentina', code: 'ARG', style: 'spanish', weight: 3, flag: { ...h('#74acdf', '#ffffff', '#74acdf'), symbol: 'sun', symbolColor: '#f6b40e' } },

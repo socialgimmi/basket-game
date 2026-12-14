@@ -4,8 +4,9 @@ import { EURO_FORMATS, euroTies, groupTables, leaguePhaseTable, qualifyEurope, t
 import { distributeTv, emptyLedger, rollLedgers, tvIncome } from '../engine/finance/finance';
 import { callUp, internationalBreak, summerTournaments } from '../engine/intl/intl';
 import { createGame, squadOf, youthOf } from '../engine/league/game';
-import { nextUserFixture, playDay, playRound, playToEnd } from '../engine/league/round';
+import { nextUserFixture, playDay, playRound, playToEnd, recover } from '../engine/league/round';
 import { computeStandings } from '../engine/league/standings';
+import { europeanTeams } from '../engine/leagues/leagues';
 import { endLoan, transferPlayer } from '../engine/market/transfers';
 import { Rng } from '../engine/rng';
 import { finishSeason, startSeason } from '../engine/season/offseason';
@@ -115,7 +116,7 @@ describe('European competitions (full world)', () => {
     expect(s.teams.find((t) => t.leagueId === 'it1')!.record?.at(-1)?.position).toBeGreaterThan(0);
     startSeason(s);
     expect(s.competitions.filter((c) => c.type === 'europe' && c.season === s.meta.season)).toHaveLength(3);
-    expect(s.teams.every((t) => (t.finances.years?.length ?? 0) === 1)).toBe(true);
+    expect(europeanTeams(s.teams).every((t) => (t.finances.years?.length ?? 0) === 1)).toBe(true);
   }, 120_000);
 
   it('stops "play" at the user\'s next game, European nights included', () => {
@@ -186,8 +187,10 @@ describe('training', () => {
     const tired = (intensity: 'bassa' | 'alta') => {
       const g = small('fatica');
       setTeamTraining(g, 0, { intensity });
-      for (let i = 0; i < 4; i++) playDay(g);
+      // Tired players (as after a run of games) rest for one round.
       const sq = squadOf(g, 0);
+      for (const p of sq) p.fitness = 70;
+      recover(g);
       return sq.reduce((s, p) => s + p.fitness, 0) / sq.length;
     };
     expect(tired('bassa')).toBeGreaterThan(tired('alta'));

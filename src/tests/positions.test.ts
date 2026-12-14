@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pickLineup, positionRating } from '../engine/ai/lineup';
-import { POSITION_FIT, POSITION_WEIGHTS } from '../engine/config';
+import { PHYSICAL, POSITION_FIT, POSITION_WEIGHTS } from '../engine/config';
 import { FORMATIONS, FORMATION_IDS, roleCounts } from '../engine/formations';
 import { generatePlayer } from '../engine/generator/player';
 import { generateSquad } from '../engine/generator/world';
@@ -8,7 +8,7 @@ import { createGame, squadOf } from '../engine/league/game';
 import { invalidateRoster } from '../engine/league/roster';
 import { addPlayerForRole } from '../engine/market/squad';
 import { neededPosition, POSITION_ROLE, positionFit } from '../engine/positions';
-import { computeOvr, playerOvr } from '../engine/ratings';
+import { computeOvr, effectiveAttrs, physicalBonus, playerOvr, positionOvr, typicalWeight } from '../engine/ratings';
 import { Rng } from '../engine/rng';
 import { POSITIONS, type AttributeKey, type Player, type Position } from '../engine/types';
 
@@ -120,5 +120,63 @@ describe('playing positions', () => {
     expect(neededPosition(squadOf(g, team.id), 'G')).toBe('PG');
     const added = addPlayerForRole(g, team.id, 'G', Rng.fromSeed('pg'));
     expect(added.position === 'PG' || added.altPositions?.includes('PG')).toBe(true);
+  });
+});
+
+describe('height and weight', () => {
+  const base = (position: Position, height: number, weight: number) => {
+    const p = generatePlayer(Rng.fromSeed(`fisico-${position}`), { id: 1, role: POSITION_ROLE[position], position, age: 26, targetOvr: 75, season: 2027, teamId: null });
+    return { ...p, height, weight };
+  };
+
+  it('weighs players realistically by position', () => {
+    let id = 1;
+    const players = Array.from({ length: 30 }, (_, i) => generateSquad(Rng.fromSeed(`peso${i}`), 1, 70, 2027, () => id++)).flat();
+    const mean = (pos: Position) => {
+      const xs = players.filter((p) => p.position === pos).map((p) => p.weight);
+      return xs.reduce((a, b) => a + b, 0) / xs.length;
+    };
+    expect(mean('PG')).toBeGreaterThan(78);
+    expect(mean('PG')).toBeLessThan(92);
+    expect(mean('C')).toBeGreaterThan(105);
+    expect(mean('C')).toBeLessThan(122);
+    expect(mean('SF')).toBeLessThan(mean('PF'));
+  });
+
+  it('makes a taller centre rebound and protect the rim better, with the same skills', () => {
+    const tall = base('C', 218, typicalWeight(218, 'C'));
+    const short = base('C', 204, typicalWeight(204, 'C'));
+    const a = effectiveAttrs(tall);
+    const b = effectiveAttrs(short);
+    expect(a.rebounding).toBeGreaterThan(b.rebounding + 8);
+    expect(a.block).toBeGreaterThan(b.block + 8);
+    expect(playerOvr(tall)).toBeGreaterThan(playerOvr(short) + 3);
+    // Height matters much less for a playmaker.
+    const pgTall = base('PG', 198, typicalWeight(198, 'PG'));
+    const pgShort = base('PG', 184, typicalWeight(184, 'PG'));
+    expect(Math.abs(playerOvr(pgTall) - playerOvr(pgShort))).toBeLessThan(playerOvr(tall) - playerOvr(short));
+  });
+
+  it('slows down a heavy guard and makes a heavy centre stronger in the post', () => {
+    const lean = base('PG', 190, 82);
+    const heavy = base('PG', 190, 100);
+    expect(effectiveAttrs(heavy).speed).toBeLessThan(effectiveAttrs(lean).speed - 5);
+    expect(playerOvr(heavy)).toBeLessThan(playerOvr(lean));
+    const c = base('C', 211, 105);
+    const bigC = base('C', 211, 125);
+    expect(effectiveAttrs(bigC).strength).toBeGreaterThan(effectiveAttrs(c).strength + 5);
+    expect(effectiveAttrs(bigC).post).toBeGreaterThan(effectiveAttrs(c).post);
+    // Every effect is capped.
+    const giant = base('C', 240, 160);
+    for (const v of Object.values(physicalBonus(giant.height, giant.weight, 'C'))) expect(Math.abs(v!)).toBeLessThanOrEqual(PHYSICAL.cap);
+  });
+
+  it('counts the body for the position played: a guard is undersized at centre', () => {
+    const guard = base('SG', 196, typicalWeight(196, 'SG'));
+    const asGuard = physicalBonus(guard.height, guard.weight, 'SG');
+    const asCentre = physicalBonus(guard.height, guard.weight, 'C');
+    expect(asCentre.rebounding!).toBeLessThan(-5);
+    expect(Math.abs(asGuard.rebounding ?? 0)).toBeLessThan(1);
+    expect(positionOvr(guard, 'C')).toBeLessThan(computeOvr(guard.attrs, 'C'));
   });
 });

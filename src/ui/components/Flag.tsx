@@ -65,6 +65,14 @@ export function Flag({ regionId, size = 18, title = true }: { regionId: string; 
     case 'star':
       symbol = <path transform={`translate(15 10.3) scale(${f.dir === 'v' ? 0.75 : 1.05})`} d={STAR} fill={sc} />;
       break;
+    case 'stars':
+      symbol = (
+        <g>
+          <rect x={0} y={0} width={13} height={10.8} fill="#3c3b6e" />
+          {[0, 1, 2].flatMap((r) => [0, 1, 2, 3].map((c) => <circle key={`${r}-${c}`} cx={2 + c * 3 + (r % 2) * 1.2} cy={2.2 + r * 3.2} r={0.7} fill={sc} />))}
+        </g>
+      );
+      break;
     case 'canton':
       symbol = (
         <g>

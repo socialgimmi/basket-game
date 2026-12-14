@@ -1,5 +1,6 @@
-import { ECONOMY, POSITION_WEIGHTS } from './config';
-import type { Attributes, Player, Position } from './types';
+import { BMI, ECONOMY, HEIGHT, PHYSICAL, POSITION_WEIGHTS } from './config';
+import { POSITION_ROLE } from './positions';
+import type { AttributeKey, Attributes, Player, Position } from './types';
 
 export function clampRating(x: number): number {
   return Math.max(1, Math.min(99, Math.round(x)));
@@ -70,8 +71,79 @@ export function goalkeeping(a: Attributes): number {
   return interiorDefSkill(a);
 }
 
-export function playerOvr(p: Player): number {
-  return computeOvr(p.attrs, p.position);
+/** Average weight (kg) of a player of this height in this position. */
+export function typicalWeight(height: number, pos: Position): number {
+  return BMI[pos][0] * (height / 100) ** 2;
+}
+
+/**
+ * Attribute changes given by the body when playing `pos`: height and weight
+ * compared with the average body of that position (see PHYSICAL in config.ts).
+ */
+interface CachedBonus {
+  bonus: Partial<Record<AttributeKey, number>>;
+  /** The bonus of each OVR weight of the position, in WEIGHT_LIST order. */
+  aligned: number[];
+}
+
+const POS_INDEX: Record<Position, number> = { PG: 0, SG: 1, SF: 2, PF: 3, C: 4 };
+const BONUS_CACHE = new Map<number, CachedBonus>();
+
+function cachedBonus(height: number, weight: number | undefined, pos: Position): CachedBonus {
+  // Few distinct bodies: results are cached (callers must not modify them).
+  const key = ((Math.round(height) * 1024 + Math.round(weight ?? 1023)) << 3) + POS_INDEX[pos];
+  let c = BONUS_CACHE.get(key);
+  if (!c) {
+    const bonus = computePhysicalBonus(height, weight, pos);
+    c = { bonus, aligned: WEIGHT_LIST[pos].map(([k]) => bonus[k] ?? 0) };
+    if (BONUS_CACHE.size > 50_000) BONUS_CACHE.clear();
+    BONUS_CACHE.set(key, c);
+  }
+  return c;
+}
+
+export function physicalBonus(height: number, weight: number | undefined, pos: Position): Partial<Record<AttributeKey, number>> {
+  return cachedBonus(height, weight, pos).bonus;
+}
+
+function computePhysicalBonus(height: number, weight: number | undefined, pos: Position): Partial<Record<AttributeKey, number>> {
+  const role = POSITION_ROLE[pos];
+  const h = (height - HEIGHT[pos][0]) / 5;
+  const w = weight === undefined ? 0 : (weight - typicalWeight(height, pos)) / 5;
+  const out: Partial<Record<AttributeKey, number>> = {};
+  for (const [k, c] of Object.entries(PHYSICAL.height[role]) as [AttributeKey, number][]) out[k] = (out[k] ?? 0) + c * h;
+  for (const [k, c] of Object.entries(PHYSICAL.weight[role]) as [AttributeKey, number][]) out[k] = (out[k] ?? 0) + c * w;
+  for (const k of Object.keys(out) as AttributeKey[]) out[k] = Math.max(-PHYSICAL.cap, Math.min(PHYSICAL.cap, out[k]!));
+  return out;
+}
+
+/** Attributes with the physical bonus applied (not rounded, not clamped to 99 below 1). */
+export function withPhysical(attrs: Attributes, bonus: Partial<Record<AttributeKey, number>>): Attributes {
+  const out = { ...attrs };
+  for (const [k, v] of Object.entries(bonus) as [AttributeKey, number][]) out[k] = Math.max(1, Math.min(99, attrs[k] + v));
+  return out;
+}
+
+/** What the player shows on the court in a position: skills plus the effect of his body. */
+export function effectiveAttrs(p: Pick<Player, 'attrs' | 'height' | 'weight' | 'position'>, pos: Position = p.position): Attributes {
+  return withPhysical(p.attrs, physicalBonus(p.height, p.weight, pos));
+}
+
+/** OVR in a position, body included. */
+export function positionOvr(p: Pick<Player, 'attrs' | 'height' | 'weight' | 'position'>, pos: Position): number {
+  // Same as computeOvr(effectiveAttrs(p, pos), pos), without building the object.
+  const { aligned } = cachedBonus(p.height, p.weight, pos);
+  const list = WEIGHT_LIST[pos];
+  let sum = 0;
+  for (let i = 0; i < list.length; i++) {
+    const v = p.attrs[list[i][0]] + aligned[i];
+    sum += (v < 1 ? 1 : v > 99 ? 99 : v) * list[i][1];
+  }
+  return Math.round(sum);
+}
+
+export function playerOvr(p: Pick<Player, 'attrs' | 'height' | 'weight' | 'position'>): number {
+  return positionOvr(p, p.position);
 }
 
 export function ageOf(p: Pick<Player, 'birthYear'>, season: number): number {
@@ -109,6 +181,11 @@ export function salaryDemand(ovr: number, age: number, factor = 1): number {
 
 export function updateValue(p: Player, season: number, factor = 1): void {
   p.value = marketValue(playerOvr(p), p.potential, ageOf(p, season), factor);
+}
+
+/** Weight shown as 98 kg. */
+export function formatWeight(kg: number | undefined): string {
+  return kg === undefined ? '–' : `${Math.round(kg)} kg`;
 }
 
 /** Height shown as 2,05 m. */

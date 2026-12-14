@@ -9,6 +9,8 @@ import { GENERATION, MARKET, TRANSFERS, YOUTH } from '../config';
 import { clubPayroll, payTransfer } from '../finance/finance';
 import { playerEcon, teamEcon, wageFactor } from '../leagues/economy';
 import { squadOf } from '../league/game';
+import { isNbaLeague } from '../leagues/leagues';
+import { salaryFromNba } from '../nba/salary';
 import { invalidateRoster } from '../league/roster';
 import { ageOf, playerOvr, roundMoney, salaryDemand } from '../ratings';
 import type { GameState, Player, PlayerMove } from '../types';
@@ -32,6 +34,10 @@ export function ownerOf(p: Player): number | null {
  */
 export function joiningSalary(state: GameState, p: Player, buyerId?: number): number {
   const econ = buyerId !== undefined ? teamEcon(state.teams[buyerId]) : playerEcon(state, p.teamId);
+  // From the NBA to Europe: the player accepts a big cut on his NBA salary.
+  if (buyerId !== undefined && p.teamId !== null && isNbaLeague(state.teams[p.teamId].leagueId) && !isNbaLeague(state.teams[buyerId].leagueId)) {
+    return salaryFromNba(state.meta.seed, state.meta.season, p, p.contract.salary, wageFactor(econ));
+  }
   const base = Math.max(p.contract.salary * 0.85, salaryDemand(playerOvr(p), ageOf(p, state.meta.season), wageFactor(econ)));
   if (buyerId === undefined || p.teamId === null) return roundMoney(base);
   const gap = state.teams[p.teamId].reputation - state.teams[buyerId].reputation;
@@ -142,6 +148,8 @@ export type Check = { ok: true } | { ok: false; reason: string };
 export function canAfford(state: GameState, buyerId: number, fee: number, salary: number, replacingSalary = 0, rosterSlack = 0): Check {
   const buyer = state.teams[buyerId];
   if (squadOf(state, buyerId).length >= maxRoster(state, buyerId) + rosterSlack) return { ok: false, reason: 'Rosa al completo.' };
+  // NBA owners have no budget problems (their rosters are trimmed every summer).
+  if (isNbaLeague(buyer.leagueId)) return { ok: true };
   if (fee > buyer.finances.cash) return { ok: false, reason: 'Cassa insufficiente.' };
   if (clubPayroll(state, buyerId) - replacingSalary + salary > buyer.finances.wageBudget) {
     return { ok: false, reason: 'Monte ingaggi insufficiente.' };

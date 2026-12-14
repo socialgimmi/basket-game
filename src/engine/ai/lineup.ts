@@ -1,7 +1,7 @@
 import { LINEUP } from '../config';
 import { FORMATIONS, FORMATION_IDS } from '../formations';
 import { positionFit } from '../positions';
-import { computeOvr } from '../ratings';
+import { positionOvr } from '../ratings';
 import { POSITIONS, type FormationId, type Player, type Position, type Tactics } from '../types';
 
 export function isAvailable(p: Player): boolean {
@@ -19,7 +19,7 @@ export function fitnessFactor(fitness: number): number {
  * natural position, a little less in a learned one, more out of position).
  */
 export function positionRating(p: Player, pos: Position): number {
-  return computeOvr(p.attrs, pos) * positionFit(p, pos);
+  return positionOvr(p, pos) * positionFit(p, pos);
 }
 
 /** Rating of a player in a slot of the given position, including fitness. */

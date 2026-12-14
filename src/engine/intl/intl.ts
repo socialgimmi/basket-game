@@ -24,7 +24,7 @@ import type { GameState, IntlMatch, IntlState, IntlTournament, NationState, Play
 
 export type Confederation = 'Europa' | 'Americhe' | 'Africa' | 'Oceania';
 
-const AMERICAS = new Set(['ca', 'ar', 'br', 'do']);
+const AMERICAS = new Set(['us', 'ca', 'ar', 'br', 'do']);
 const AFRICA = new Set(['ng', 'sn', 'ml', 'cm']);
 const OCEANIA = new Set(['au']);
 

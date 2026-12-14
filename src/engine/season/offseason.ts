@@ -23,7 +23,7 @@ import { closeLeagueFinances, clubPayroll, cpuInvest, openSeasonFinances, rollLe
 import { generatePlayer, randomAge } from '../generator/player';
 import { leagueContext } from '../generator/world';
 import { playerEcon, teamEcon, valueFactor, wageFactor } from '../leagues/economy';
-import { LEAGUE_BY_ID, leagueOfCompetition } from '../leagues/leagues';
+import { europeanTeams, LEAGUE_BY_ID, leagueOfCompetition } from '../leagues/leagues';
 import { activeLeagues, scheduleSeason, squadOf, teamCompetition } from '../league/game';
 import { invalidateRoster } from '../league/roster';
 import { playoffCompId, playoffRun, playoffWinner } from '../league/playoffs';
@@ -37,6 +37,7 @@ import { ageOf, playerOvr, salaryDemand, updateValue } from '../ratings';
 import { Rng } from '../rng';
 import { ROLES, type Fixture, type GameState, type Player, type SeasonAwards, type SeasonSummary, type TeamSeasonRecord } from '../types';
 import { academyIntake, developYouthLoans, extendAcademyContracts, graduateUserAcademy, manageCpuAcademies } from '../youth/academy';
+import { closeNbaSeason, nbaOffseason } from '../nba/nba';
 import { applyMovements, resolveMovements, type Tables } from './promotion';
 
 /**
@@ -158,7 +159,7 @@ export function fixCpuSquad(state: GameState, teamId: number, rng: Rng): void {
 }
 
 function fixAllCpuSquads(state: GameState, rng: Rng): void {
-  for (const team of state.teams) if (team.id !== state.meta.userTeamId) fixCpuSquad(state, team.id, rng);
+  for (const team of europeanTeams(state.teams)) if (team.id !== state.meta.userTeamId) fixCpuSquad(state, team.id, rng);
 }
 
 /** Every coach picks his team for the next match with the current squad. */
@@ -276,6 +277,9 @@ export function finishSeason(state: GameState): SeasonReport {
     newsFor(state, 'award', up ? `PROMOZIONE! ${state.teams[userId].name} giocherà in ${LEAGUE_BY_ID[userMove].name}` : `Retrocessione: ${state.teams[userId].name} scende in ${LEAGUE_BY_ID[userMove].name}`, undefined, [userId]);
   }
 
+  // NBA: playoffs and champion of the season played alongside.
+  closeNbaSeason(state, S);
+
   // European competitions: archive, champion's bonus, each club's season record.
   const euroClubs = new Set<number>();
   const scorerOf = (compId: string) => {
@@ -389,7 +393,7 @@ export function finishSeason(state: GameState): SeasonReport {
   }
 
   // 8. CPU contracts: keep the important players if the wage budget allows, let most others go.
-  for (const team of state.teams) {
+  for (const team of europeanTeams(state.teams)) {
     if (team.id === userId) continue;
     const squad = squadOf(state, team.id);
     const ranked = [...squad].sort((a, b) => playerOvr(b) - playerOvr(a));
@@ -407,6 +411,9 @@ export function finishSeason(state: GameState): SeasonReport {
       }
     }
   }
+
+  // NBA summer: contracts, draft, players moving between the NBA and Europe.
+  nbaOffseason(state, rng);
 
   // Coaches: ageing, retirements, contracts, sackings and the summer coach market.
   coachesOffseason(state, rng);

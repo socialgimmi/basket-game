@@ -1,6 +1,6 @@
 import { GENERATION, LEAGUE, YOUTH } from '../config';
 import { valueFactor, wageFactor } from '../leagues/economy';
-import { GROUP_LABELS, LEAGUES, type LeagueDef } from '../leagues/leagues';
+import { GROUP_LABELS, LEAGUES, NBA_ID, NBA_LEAGUE, type LeagueDef } from '../leagues/leagues';
 import { boardWageBudget, initialFinances } from '../finance/finance';
 import { makeYouthPlayer } from '../youth/intake';
 import { FORMATIONS } from '../formations';
@@ -172,6 +172,36 @@ export function generateWorld(seed: string, leagueIds?: readonly string[]): Worl
       p.contract.expiresSeason = season - 1;
       players[p.id] = p;
     }
+  }
+  // The NBA (CPU only): stronger, richer clubs, no academies.
+  if (!leagueIds || leagueIds.includes(NBA_ID)) {
+    const league = NBA_LEAGUE;
+    const ctx = leagueContext(league);
+    const rows = CLUB_DATA[league.id] ?? [];
+    rows.forEach(([name, abbrev, c1, c2, crest], i) => {
+      const t = Math.max(0, Math.min(1, rng.float(0, 1) * 0.8 + (1 - i / rows.length) * 0.2 + rng.normal(0, 0.05)));
+      const strength = league.strength[0] + t * (league.strength[1] - league.strength[0]);
+      const reputation = Math.round(league.reputation[0] + t * (league.reputation[1] - league.reputation[0]));
+      const teamId = teams.length;
+      for (const p of generateSquad(rng, teamId, strength, season, nextId, ctx)) players[p.id] = p;
+      const words = name.split(' ');
+      teams.push({
+        id: teamId,
+        name,
+        city: words.slice(0, -1).join(' '),
+        abbrev,
+        colors: [c1, c2],
+        tier: 1,
+        crest,
+        leagueId: league.id,
+        group: null,
+        conference: i < rows.length / 2 ? 'Est' : 'Ovest',
+        reputation,
+        baseReputation: reputation,
+        finances: initialFinances(reputation, league.econ),
+        tactics: { formation: 'classico', lineup: FORMATIONS.classico.map(() => null), bench: [], autoLineup: true },
+      });
+    });
   }
   for (const team of teams) {
     const payroll = Object.values(players).reduce((s, p) => s + (p.teamId === team.id ? p.contract.salary : 0), 0);

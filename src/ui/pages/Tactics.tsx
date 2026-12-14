@@ -6,7 +6,7 @@ import { LINEUP } from '../../engine/config';
 import { FORMATION_INFO, FORMATION_NAME, FORMATIONS } from '../../engine/formations';
 import { squadOf } from '../../engine/league/game';
 import { POSITION_LABEL, POSITION_NAME, positionFit } from '../../engine/positions';
-import { computeOvr, playerOvr } from '../../engine/ratings';
+import { positionOvr, playerOvr } from '../../engine/ratings';
 import { familiarity } from '../../engine/training/training';
 import { COACH_STYLES, type Player } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
@@ -113,7 +113,7 @@ export function TacticsPage() {
             const off = fit < 1;
             const r = Math.round(slotRating(p, pos));
             const title = off
-              ? `${POSITION_NAME[p.position]} schierato come ${POSITION_NAME[pos].toLowerCase()}: ${computeOvr(p.attrs, pos)} × ${fit.toFixed(2)} = ${Math.round(positionRating(p, pos))}`
+              ? `${POSITION_NAME[p.position]} schierato come ${POSITION_NAME[pos].toLowerCase()}: ${positionOvr(p, pos)} × ${fit.toFixed(2)} = ${Math.round(positionRating(p, pos))}`
               : `${POSITION_NAME[pos]}: ${r}`;
             return (
               <>

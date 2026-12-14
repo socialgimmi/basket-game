@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { matchesPosition, PositionFilter, positionOrder, type PositionFilterValue } from './PositionFilter';
 import { pct, playerSeasonTotals } from '../../engine/league/stats';
-import { ageOf, playerOvr } from '../../engine/ratings';
+import { ageOf, formatWeight, playerOvr } from '../../engine/ratings';
 import { ATTRIBUTE_KEYS, type AttributeKey, type GameState, type Player } from '../../engine/types';
 import { scoutedPotential } from '../../engine/youth/academy';
-import { ATTRIBUTE_LABEL, ATTRIBUTE_SHORT, dec, money, ratingClass, seasonLabel, textRatingClass } from '../format';
+import { ATTRIBUTE_LABEL, ATTRIBUTE_SHORT, dec, heightLabel, money, ratingClass, seasonLabel, textRatingClass } from '../format';
 import { FitnessBar, Ovr, PosBadge, StatusBadges } from './Badges';
 import { PlayerCell } from './Links';
 import { SortableTable, type Column } from './SortableTable';
@@ -42,6 +42,8 @@ export function RosterTable({ game, players, actions, testId = 'roster' }: Props
   if (view === 'generale') {
     middle = [
       { key: 'age', label: 'Età', numeric: true, sort: (p) => ageOf(p, season), render: (p) => ageOf(p, season) },
+      { key: 'height', label: 'Alt', title: 'Altezza', numeric: true, sort: (p) => p.height, render: (p) => heightLabel(p.height) },
+      { key: 'weight', label: 'Peso', numeric: true, sort: (p) => p.weight, render: (p) => formatWeight(p.weight) },
       { key: 'pot', label: 'Potenziale', sort: (p) => scoutedPotential(game, p).high, render: (p) => <PotentialCell game={game} p={p} /> },
       { key: 'fit', label: 'Condizione', numeric: true, sort: (p) => p.fitness, render: (p) => <FitnessBar value={p.fitness} /> },
       { key: 'value', label: 'Valore', numeric: true, sort: (p) => p.value, render: (p) => money(p.value) },

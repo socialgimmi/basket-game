@@ -10,6 +10,7 @@ import { Dashboard } from './pages/Dashboard';
 import { EuropePage } from './pages/Europe';
 import { FinancesPage } from './pages/Finances';
 import { NationsPage } from './pages/Nations';
+import { NbaPage } from './pages/Nba';
 import { TrainingPage } from './pages/Training';
 import { HistoryPage } from './pages/History';
 import { Home } from './pages/Home';
@@ -81,6 +82,8 @@ function Routes() {
       return <EuropePage />;
     case 'nazionali':
       return <NationsPage />;
+    case 'nba':
+      return <NbaPage />;
     case 'allenatori':
       return <CoachesPage />;
     case 'allenatore':

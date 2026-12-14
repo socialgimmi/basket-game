@@ -16,7 +16,7 @@ import { ROLES, type GameState, type Player, type Position, type Role } from '..
 import { positionRating } from '../ai/lineup';
 import { FORMATIONS } from '../formations';
 import { neededPosition, positionFit } from '../positions';
-import { LEAGUE_BY_ID } from '../leagues/leagues';
+import { europeanTeams, isNbaLeague, LEAGUE_BY_ID } from '../leagues/leagues';
 import { addOffer, askingPrice, buyerMax, expireOffers, loanFee } from './negotiation';
 import { canAfford, canLetGo, joiningSalary, transferPlayer } from './transfers';
 import { replenishSquad } from './squad';
@@ -70,7 +70,7 @@ export function weakestSlot(state: GameState, teamId: number): { pos: Position; 
 
 /** Puts CPU surplus players on the transfer list (and takes back key players). */
 export function cpuListPlayers(state: GameState): void {
-  for (const t of state.teams) {
+  for (const t of europeanTeams(state.teams)) {
     if (t.id === state.meta.userTeamId) continue;
     const ranked = squadOf(state, t.id).sort((a, b) => playerOvr(b) - playerOvr(a));
     const broke = t.finances.cash < 0;
@@ -119,7 +119,8 @@ export function cpuMarketDay(state: GameState, rng: Rng): MarketDayReport {
     for (const p of squadOf(state, t.id).sort((a, b) => playerOvr(b) - playerOvr(a)).slice(0, MARKET.cpuProtectedTop)) protectedIds.add(p.id);
   }
   const pool = Object.values(state.players).filter(
-    (p) => !p.retired && p.teamId !== null && p.squad === 'senior' && !p.loan && !moved.has(p.id),
+    // NBA players move to Europe only in the summer (nba/nba.ts) or when the user buys them.
+    (p) => !p.retired && p.teamId !== null && p.squad === 'senior' && !p.loan && !moved.has(p.id) && !isNbaLeague(state.teams[p.teamId].leagueId),
   );
   // Candidates by role, best first, with their OVR (computed once).
   const byRole = new Map<Role, { p: Player; ovr: number }[]>();
@@ -132,7 +133,7 @@ export function cpuMarketDay(state: GameState, rng: Rng): MarketDayReport {
   for (const list of byRole.values()) list.sort((a, b) => b.ovr - a.ovr);
   const countryOf = (teamId: number) => LEAGUE_BY_ID[state.teams[teamId].leagueId]?.country;
 
-  for (const team of rng.shuffle(state.teams.filter((t) => t.id !== userId))) {
+  for (const team of rng.shuffle(europeanTeams(state.teams).filter((t) => t.id !== userId))) {
     if (!rng.chance(activity)) continue;
     const squad = squadOf(state, team.id);
     const { role, target } = weakestRole(squad);
@@ -202,7 +203,7 @@ export function cpuMarketDay(state: GameState, rng: Rng): MarketDayReport {
     const p = targets.length ? rng.pick(targets) : null;
     if (p) {
       const fee = roundMoney(p.value * rng.float(MARKET.offerFeeMin, MARKET.offerFeeMax));
-      const buyers = state.teams.filter((t) => {
+      const buyers = europeanTeams(state.teams).filter((t) => {
         if (t.id === userId || pending.has(`${t.id}:${p.id}`)) return false;
         const squad = squadOf(state, t.id);
         const starters = squad.filter((x) => x.role === p.role).map(playerOvr).sort((a, b) => b - a);
@@ -221,7 +222,7 @@ export function cpuMarketDay(state: GameState, rng: Rng): MarketDayReport {
   // Listed user players attract extra offers even without a precise need.
   for (const p of squadOf(state, userId).filter((x) => x.transferListed && !x.loan)) {
     if (!rng.chance(0.35)) continue;
-    const buyers = state.teams.filter(
+    const buyers = europeanTeams(state.teams).filter(
       (t) => t.id !== userId && !pending.has(`${t.id}:${p.id}`) && canAfford(state, t.id, p.value, joiningSalary(state, p, t.id), 0, slack).ok,
     );
     if (buyers.length === 0) continue;

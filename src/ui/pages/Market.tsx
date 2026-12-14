@@ -102,6 +102,7 @@ export function MarketPage() {
                 ))}
             </optgroup>
           ))}
+          {game.teams.some((t) => t.leagueId === 'nba') && <option value="nba">NBA (buyout per chi è fuori rotazione)</option>}
         </select>
         <input
           style={{ width: 130 }}

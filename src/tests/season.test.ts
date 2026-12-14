@@ -144,9 +144,9 @@ describe('season transitions', () => {
     expect(g.history.filter((h) => h.competitionId === 'it1')).toHaveLength(SEASONS);
     // One summary per league (Serie A, Serie A2) per season.
     expect(g.history).toHaveLength(SEASONS * 2);
-    // 16 teams, home and away: 240 games each; playoffs and the cup are drawn later.
+    // Serie A 16 teams (240 games), A2 20 teams (380); playoffs and the cup are drawn later.
     expect(g.fixtures.filter((f) => f.season === g.meta.season && f.competitionId === 'it1')).toHaveLength(240);
-    expect(g.fixtures.filter((f) => f.season === g.meta.season && f.competitionId.startsWith('it'))).toHaveLength(480);
+    expect(g.fixtures.filter((f) => f.season === g.meta.season && f.competitionId.startsWith('it'))).toHaveLength(620);
     expect(g.fixtures.filter((f) => f.season === g.meta.season && f.competitionId === 'cup-it')).toHaveLength(0);
     expect(Object.keys(g.results)).toHaveLength(0);
     expect(() => finishSeason(g)).toThrow();

@@ -31,6 +31,7 @@ import {
   Trophy,
   Users,
   X,
+  Star,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { isCupComp } from '../../engine/cup/cup';
@@ -100,6 +101,7 @@ export function Layout({ children }: { children: ReactNode }) {
         { path: 'coppe', label: 'Coppe nazionali', icon: <ShieldCheck size={18} /> },
         { path: 'europa', label: 'Coppe europee', icon: <Trophy size={18} /> },
         { path: 'nazionali', label: 'Nazionali', icon: <Globe size={18} /> },
+        { path: 'nba', label: 'NBA', icon: <Star size={18} /> },
       ],
     },
     {

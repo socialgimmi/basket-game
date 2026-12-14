@@ -16,7 +16,7 @@ import { playDay, playToEnd } from '../engine/league/round';
 import { computeStandings } from '../engine/league/standings';
 import { playoffSeries, playoffWinner } from '../engine/league/playoffs';
 import { leagueEcon, wageFactor } from '../engine/leagues/economy';
-import { dayOfRound, LEAGUE_BY_ID, leagueRounds, SEASON_DAYS, zonesOf } from '../engine/leagues/leagues';
+import { dayOfRound, LEAGUE_BY_ID, LEAGUES, leagueRounds, MOVEMENTS, SEASON_DAYS, zonesOf } from '../engine/leagues/leagues';
 import { offerRenewal, renewalAsk } from '../engine/market/contracts';
 import { joiningSalary } from '../engine/market/transfers';
 import { sideFromTactics } from '../engine/match/prepare';
@@ -78,7 +78,7 @@ describe('promotion, relegation and playoffs', () => {
     expect(league(b[0].teamId)).toBe('it1');
     expect(league(promoted)).toBe('it1');
     expect(g.teams.filter((t) => t.leagueId === 'it1')).toHaveLength(16);
-    expect(g.teams.filter((t) => t.leagueId === 'it2')).toHaveLength(16);
+    expect(g.teams.filter((t) => t.leagueId === 'it2')).toHaveLength(20);
     const aSummary = g.history.find((h) => h.competitionId === 'it1')!;
     expect(aSummary.awards.championId).toBe(champion);
     const scudetto = aSummary.playoffs.find((p) => p.name === 'Playoff scudetto')!;
@@ -226,5 +226,25 @@ describe('league economies', () => {
     for (let i = 0; i < 6; i++) res = offerRenewal(g, p.id, Math.round(ask * 0.3), 2);
     expect(res).toMatchObject({ ok: false, reason: 'refused' });
     expect(offerRenewal(g, p.id, ask * 2, 2)).toMatchObject({ ok: false, reason: 'refused' });
+  });
+});
+
+describe('league structure', () => {
+  it('has the main European basketball countries with their lower divisions; Italy keeps three levels', () => {
+    const byCountry = new Map<string, number[]>();
+    for (const l of LEAGUES) byCountry.set(l.country, [...(byCountry.get(l.country) ?? []), l.level]);
+    expect([...byCountry.keys()].sort()).toEqual(['de', 'es', 'fr', 'gr', 'it', 'lt', 'rs', 'tr']);
+    expect(byCountry.get('it')).toEqual([1, 2, 3]);
+    for (const [c, levels] of byCountry) if (c !== 'it') expect(levels, c).toEqual([1, 2]);
+    // Every lower division is linked to the one above by promotion and relegation.
+    for (const l of LEAGUES.filter((x) => x.level > 1)) {
+      const upper = LEAGUES.find((x) => x.country === l.country && x.level === l.level - 1)!;
+      expect(MOVEMENTS.some((m) => m.upper === upper.id && m.lower === l.id), l.id).toBe(true);
+      expect(l.playoff?.prize, l.id).toBe('promozione');
+    }
+    // The calendar fits every league.
+    for (const l of LEAGUES) expect(leagueRounds(l), l.id).toBeLessThanOrEqual(SEASON_DAYS);
+    // The NBA is not one of the playable leagues.
+    expect(LEAGUES.some((l) => l.id === 'nba')).toBe(false);
   });
 });

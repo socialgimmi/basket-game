@@ -63,9 +63,14 @@ export const LEAGUES: readonly LeagueDef[] = [
     playoff: { teams: 8, bestOf: [5, 5, 7], prize: 'titolo', name: 'Playoff scudetto' },
   },
   {
-    id: 'it2', name: 'Serie A2', short: 'ITA 2', country: 'it', titleOf: 'di Serie A2', level: 2, teams: 16, groups: 1, cycles: 2,
+    id: 'it2', name: 'Serie A2', short: 'ITA 2', country: 'it', titleOf: 'di Serie A2', level: 2, teams: 20, groups: 1, cycles: 2,
     strength: [57, 66], reputation: [26, 50], econ: 0.3, homeShare: 0.75,
     playoff: { teams: 8, from: 2, bestOf: [5, 5, 5], prize: 'promozione', name: 'Playoff promozione' },
+  },
+  {
+    id: 'it3', name: 'Serie B Nazionale', short: 'ITA 3', country: 'it', titleOf: 'di Serie B Nazionale', level: 3, teams: 18, groups: 1, cycles: 2,
+    strength: [50, 58], reputation: [14, 30], econ: 0.1, homeShare: 0.9,
+    playoff: { teams: 8, from: 2, bestOf: [3, 3, 5], prize: 'promozione', name: 'Playoff promozione B' },
   },
   {
     id: 'es1', name: 'Liga ACB', short: 'ESP 1', country: 'es', titleOf: 'di Spagna', level: 1, teams: 18, groups: 1, cycles: 2,
@@ -103,9 +108,19 @@ export const LEAGUES: readonly LeagueDef[] = [
     playoff: { teams: 8, bestOf: [3, 5, 7], prize: 'titolo', name: 'Playoff Super Lig' },
   },
   {
+    id: 'tr2', name: 'TBL', short: 'TUR 2', country: 'tr', titleOf: 'della TBL', level: 2, teams: 16, groups: 1, cycles: 2,
+    strength: [55, 64], reputation: [22, 42], econ: 0.25, homeShare: 0.7,
+    playoff: { teams: 8, from: 2, bestOf: [3, 3, 3], prize: 'promozione', name: 'Playoff TBL' },
+  },
+  {
     id: 'gr1', name: 'Basket League', short: 'GRE 1', country: 'gr', titleOf: 'di Grecia', level: 1, teams: 12, groups: 1, cycles: 2,
     strength: [60, 83], reputation: [38, 94], econ: 0.75, homeShare: 0.5,
     playoff: { teams: 8, bestOf: [3, 5, 5], prize: 'titolo', name: 'Playoff Basket League' },
+  },
+  {
+    id: 'gr2', name: 'Elite League', short: 'GRE 2', country: 'gr', titleOf: "dell'Elite League", level: 2, teams: 12, groups: 1, cycles: 2,
+    strength: [52, 60], reputation: [18, 36], econ: 0.12, homeShare: 0.85,
+    playoff: { teams: 8, bestOf: [3, 3, 3], prize: 'promozione', name: 'Playoff Elite League' },
   },
   {
     id: 'lt1', name: 'LKL', short: 'LTU 1', country: 'lt', titleOf: 'di Lituania', level: 1, teams: 10, groups: 1, cycles: 4,
@@ -113,14 +128,49 @@ export const LEAGUES: readonly LeagueDef[] = [
     playoff: { teams: 8, bestOf: [3, 5, 5], prize: 'titolo', name: 'Playoff LKL' },
   },
   {
+    id: 'lt2', name: 'NKL', short: 'LTU 2', country: 'lt', titleOf: 'della NKL', level: 2, teams: 12, groups: 1, cycles: 2,
+    strength: [50, 58], reputation: [14, 30], econ: 0.08, homeShare: 0.9,
+    playoff: { teams: 8, bestOf: [3, 3, 3], prize: 'promozione', name: 'Playoff NKL' },
+  },
+  {
     id: 'rs1', name: 'Lega Adriatica', short: 'ADR 1', country: 'rs', titleOf: 'della Lega Adriatica', level: 1, teams: 16, groups: 1, cycles: 2,
     strength: [61, 82], reputation: [40, 90], econ: 0.6, homeShare: 0.7,
     homeMix: { rs: 0.4, hr: 0.15, si: 0.12, me: 0.13, ba: 0.12, mk: 0.08 },
     playoff: { teams: 8, bestOf: [3, 3, 5], prize: 'titolo', name: 'Playoff Lega Adriatica' },
   },
+  {
+    id: 'rs2', name: 'Lega Adriatica 2', short: 'ADR 2', country: 'rs', titleOf: 'della Lega Adriatica 2', level: 2, teams: 14, groups: 1, cycles: 2,
+    strength: [53, 61], reputation: [18, 36], econ: 0.12, homeShare: 0.85,
+    homeMix: { rs: 0.35, hr: 0.15, si: 0.14, me: 0.12, ba: 0.14, mk: 0.1 },
+    playoff: { teams: 8, bestOf: [3, 3, 3], prize: 'promozione', name: 'Playoff Lega Adriatica 2' },
+  },
 ];
 
-export const LEAGUE_BY_ID: Record<string, LeagueDef> = Object.fromEntries(LEAGUES.map((l) => [l.id, l]));
+/**
+ * The North American professional league: 30 clubs in two conferences,
+ * controlled by the CPU only (not playable). Its season is simulated in
+ * summary (results, standings, playoffs: see nba/nba.ts), and its clubs
+ * trade players with the European ones every summer. Not part of LEAGUES:
+ * it has no fixtures in the European calendar, no cups and no promotion.
+ */
+export const NBA_LEAGUE: LeagueDef = {
+  id: 'nba', name: 'NBA', short: 'NBA', country: 'us', titleOf: 'NBA', level: 0, teams: 30, groups: 1, cycles: 2,
+  strength: [81, 89], reputation: [90, 99], econ: 7, homeShare: 0.72,
+};
+
+export const NBA_ID = NBA_LEAGUE.id;
+
+/** True for the NBA (CPU-only league outside the European calendar). */
+export function isNbaLeague(leagueId: string | null | undefined): boolean {
+  return leagueId === NBA_ID;
+}
+
+/** Clubs of the European leagues (everyone but the NBA). */
+export function europeanTeams<T extends { leagueId: string }>(teams: readonly T[]): T[] {
+  return teams.filter((t) => !isNbaLeague(t.leagueId));
+}
+
+export const LEAGUE_BY_ID: Record<string, LeagueDef> = Object.fromEntries([...LEAGUES, NBA_LEAGUE].map((l) => [l.id, l]));
 
 /** Group labels for leagues split in groups. */
 export const GROUP_LABELS = ['A', 'B', 'C', 'D'];
@@ -174,15 +224,20 @@ export interface MovementRule {
 
 /**
  * Real-world formats (simplified). The lowest simulated division of each
- * country has no relegation: the leagues below it are not part of the game;
- * leagues without a second division in the game (Turkey, Greece, Lithuania,
- * Lega Adriatica) are closed.
+ * country has no relegation: the leagues below it are not part of the game.
+ * Greece, Lithuania and the Lega Adriatica send down one club and promote
+ * the winner of the second division's playoffs.
  */
 export const MOVEMENTS: readonly MovementRule[] = [
   { upper: 'it1', lower: 'it2', relegateDirect: 2, promoteDirect: 1, playoffPromotes: true },
+  { upper: 'it2', lower: 'it3', relegateDirect: 2, promoteDirect: 1, playoffPromotes: true },
   { upper: 'es1', lower: 'es2', relegateDirect: 2, promoteDirect: 1, playoffPromotes: true },
   { upper: 'fr1', lower: 'fr2', relegateDirect: 2, promoteDirect: 1, playoffPromotes: true },
   { upper: 'de1', lower: 'de2', relegateDirect: 2, promoteDirect: 1, playoffPromotes: true },
+  { upper: 'tr1', lower: 'tr2', relegateDirect: 2, promoteDirect: 1, playoffPromotes: true },
+  { upper: 'gr1', lower: 'gr2', relegateDirect: 1, promoteDirect: 0, playoffPromotes: true },
+  { upper: 'lt1', lower: 'lt2', relegateDirect: 1, promoteDirect: 0, playoffPromotes: true },
+  { upper: 'rs1', lower: 'rs2', relegateDirect: 1, promoteDirect: 0, playoffPromotes: true },
 ];
 
 export type Zone = 'promotion' | 'playoff' | 'playin' | 'playout' | 'relegation' | null;

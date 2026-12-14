@@ -4,8 +4,9 @@
  * All functions mutate the state and return a readable outcome.
  */
 
-import { GENERATION, MARKET } from '../config';
+import { GENERATION, MARKET, NBA } from '../config';
 import { squadOf } from '../league/game';
+import { europeanTeams, isNbaLeague } from '../leagues/leagues';
 import { playerOvr, roundMoney } from '../ratings';
 import { Rng } from '../rng';
 import type { GameState, Player, TransferOffer } from '../types';
@@ -21,6 +22,10 @@ import { isWindowOpen } from './window';
 export function askingPrice(state: GameState, p: Player): number {
   if (p.teamId === null) return 0;
   const rank = rankInSquad(state, p);
+  // NBA clubs let go only players outside their rotation, for a buyout.
+  if (isNbaLeague(state.teams[p.teamId].leagueId)) {
+    return roundMoney(p.value * (rank >= NBA.sellableFromRank ? NBA.buyoutShare : NBA.rotationPriceFactor));
+  }
   let v = p.value * (MARKET.importance.find((x) => rank <= x.maxRank)?.factor ?? 1);
   if (p.squad === 'youth') v = p.value * 1.2;
   if (p.transferListed) v *= MARKET.listedDiscount;
@@ -130,7 +135,8 @@ export function playerSalaryTerms(state: GameState, p: Player, buyerId: number, 
   const r = negRng(state, `salary:${p.id}:${buyerId}`);
   const age = state.meta.season - p.birthYear;
   // A big step down in prestige needs much more money.
-  const gap = p.teamId !== null ? state.teams[p.teamId].reputation - state.teams[buyerId].reputation : 0;
+  // (Players leaving the NBA know Europe is a step down: no extra reluctance.)
+  const gap = p.teamId !== null && !isNbaLeague(state.teams[p.teamId].leagueId) ? state.teams[p.teamId].reputation - state.teams[buyerId].reputation : 0;
   const reluctance = 1 + Math.max(0, gap - 25) / 50;
   const reserve = roundMoney(base * r.float(...NEG.playerReserve) * yearsFactor(age, years) * reluctance);
   const ask = roundMoney(Math.max(reserve, base * r.float(...NEG.playerAsk) * reluctance));
@@ -551,7 +557,7 @@ export function requestLoan(state: GameState, playerId: number): { ok: boolean; 
 export function findLoanTaker(state: GameState, p: Player): number | null {
   const ovr = playerOvr(p);
   let best: { id: number; score: number } | null = null;
-  for (const t of state.teams) {
+  for (const t of europeanTeams(state.teams)) {
     if (t.id === state.meta.userTeamId) continue;
     const squad = squadOf(state, t.id);
     if (squad.length >= GENERATION.maxRoster) continue;
@@ -590,7 +596,7 @@ export function findBuyer(state: GameState, p: Player, priceFactor = MARKET.quic
   const fee = roundMoney(p.value * priceFactor);
   const ovr = playerOvr(p);
   let best: { id: number; score: number } | null = null;
-  for (const t of state.teams) {
+  for (const t of europeanTeams(state.teams)) {
     if (t.id === p.teamId || t.id === state.meta.userTeamId) continue;
     if (!canAfford(state, t.id, fee, joiningSalary(state, p, t.id), 0, 2).ok) continue;
     const sameRole = squadOf(state, t.id).filter((x) => x.role === p.role).map(playerOvr).sort((a, b) => b - a);

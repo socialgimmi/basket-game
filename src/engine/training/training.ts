@@ -16,7 +16,7 @@
 
 import { POSITION_WEIGHTS, TEAM_TRAINING, TRAINING } from '../config';
 import { expectedChange } from '../progression/develop';
-import { ageOf, clampRating, computeOvr, playerOvr } from '../ratings';
+import { ageOf, clampRating, playerOvr } from '../ratings';
 import type { Rng } from '../rng';
 import type { UnitBoost } from '../match/simulate';
 import { ATTRIBUTE_KEYS, type FormationId, type GameState, type Team, type TeamTraining } from '../types';
@@ -104,6 +104,6 @@ export function trainFirstTeams(state: GameState, rng: Rng, sessionsPerSeason: n
       const step = whole + (rng.chance(Math.abs(frac)) ? Math.sign(frac) : 0);
       if (step !== 0) p.attrs[k] = clampRating(p.attrs[k] + step);
     }
-    p.potential = Math.min(95, Math.max(p.potential, computeOvr(p.attrs, p.position)));
+    p.potential = Math.min(95, Math.max(p.potential, playerOvr(p)));
   }
 }

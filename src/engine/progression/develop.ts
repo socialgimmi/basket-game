@@ -3,8 +3,8 @@
  * potential, players past their peak decline, everyone with some randomness.
  */
 
-import { POSITION_WEIGHTS, PROGRESSION, RETIREMENT } from '../config';
-import { clampRating, computeOvr, playerOvr } from '../ratings';
+import { PHYSICAL, POSITION_WEIGHTS, PROGRESSION, RETIREMENT } from '../config';
+import { clampRating, playerOvr } from '../ratings';
 import type { Rng } from '../rng';
 import { ATTRIBUTE_KEYS, type AttributeKey, type Player } from '../types';
 
@@ -24,6 +24,9 @@ export function expectedChange(ovr: number, potential: number, age: number): num
  * Returns the OVR change.
  */
 export function developPlayer(p: Player, age: number, rng: Rng, growthFactor = 1): number {
+  // The body changes too: young players fill out, veterans put on weight.
+  if (age <= 22) p.weight = Math.round(p.weight + rng.float(0, 1.5));
+  else if (age >= PHYSICAL.weightGainAge) p.weight = Math.round(p.weight + PHYSICAL.weightGainPerYear + rng.normal(0, 0.8));
   const before = playerOvr(p);
   const expected = expectedChange(before, p.potential, age);
   // The coach's work with young players speeds up (or slows down) their growth.
@@ -36,7 +39,7 @@ export function developPlayer(p: Player, age: number, rng: Rng, growthFactor = 1
   if (age <= PROGRESSION.potentialDriftMaxAge) {
     p.potential = Math.round(p.potential + rng.normal(0, PROGRESSION.potentialDriftSd));
   }
-  const after = computeOvr(p.attrs, p.position);
+  const after = playerOvr(p);
   p.potential = Math.min(95, Math.max(p.potential, after));
   // After the peak, potential follows the current level (no regrowth).
   if (!byAge(PROGRESSION.growthShare, age)) p.potential = after;

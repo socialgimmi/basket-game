@@ -9,7 +9,7 @@
 
 import { ECONOMY, EUROPE, FINANCE, REVENUE, YOUTH } from '../config';
 import { teamEcon } from '../leagues/economy';
-import { LEAGUE_BY_ID, leagueRounds, SEASON_DAYS } from '../leagues/leagues';
+import { europeanTeams, LEAGUE_BY_ID, leagueRounds, SEASON_DAYS } from '../leagues/leagues';
 import { teamPlayers } from '../league/roster';
 import { roundMoney } from '../ratings';
 import { Rng } from '../rng';
@@ -128,7 +128,7 @@ export function tvMoney(team: Team): number {
  */
 export function distributeTv(state: GameState): void {
   const byLeague = new Map<string, Team[]>();
-  for (const t of state.teams) byLeague.set(t.leagueId, [...(byLeague.get(t.leagueId) ?? []), t]);
+  for (const t of europeanTeams(state.teams)) byLeague.set(t.leagueId, [...(byLeague.get(t.leagueId) ?? []), t]);
   for (const [leagueId, teams] of byLeague) {
     const n = teams.length;
     const pool = teams.reduce((s, t) => s + tvIncome(t), 0);
@@ -277,7 +277,7 @@ export function initialFinances(reputation: number, econ = 1): TeamFinances {
  */
 export function processDayFinances(state: GameState, homeTeams: Set<number>, formOf: (teamId: number) => number): void {
   const days = SEASON_DAYS;
-  for (const team of state.teams) {
+  for (const team of europeanTeams(state.teams)) {
     const f = team.finances;
     const L = f.ledger;
     const econ = teamEcon(team);
@@ -510,7 +510,7 @@ export function closeLeagueFinances(state: GameState, table: StandingRow[], expe
  */
 export function rollLedgers(state: GameState, euroClubs: ReadonlySet<number> = new Set()): FinanceYear | null {
   let userYear: FinanceYear | null = null;
-  for (const t of state.teams) {
+  for (const t of europeanTeams(state.teams)) {
     const f = t.finances;
     const L = f.ledger;
     const operating = operatingIncome(L);
@@ -566,7 +566,7 @@ export function openSeasonFinances(state: GameState, rng: Rng, euroOf: (teamId: 
   const season = state.meta.season;
   // New TV deals follow last season's results (shared again when the season starts, after the summer).
   distributeTv(state);
-  for (const t of state.teams) {
+  for (const t of europeanTeams(state.teams)) {
     const f = t.finances;
     if (f.stadiumExpansion && f.stadiumExpansion.readySeason <= season) {
       f.stadiumCapacity += f.stadiumExpansion.seats;
@@ -601,7 +601,7 @@ export function startSeasonFinances(state: GameState): void {
   distributeTv(state);
   const euro = new Map<number, string>();
   for (const c of state.competitions) if (c.season === state.meta.season && c.type === 'europe') for (const id of c.teamIds) euro.set(id, c.id);
-  for (const t of state.teams) {
+  for (const t of europeanTeams(state.teams)) {
     t.finances.euroExpected = expectedEuroIncome(t, euro.get(t.id) ?? null);
     const f = t.finances;
     if (!f.sponsor && f.sponsorOffers.length) chooseSponsor(state, t.id, 0);
@@ -616,7 +616,7 @@ export function startSeasonFinances(state: GameState): void {
 /** CPU clubs invest when they have plenty of cash. Returns the number of investments. */
 export function cpuInvest(state: GameState): number {
   let n = 0;
-  for (const t of state.teams) {
+  for (const t of europeanTeams(state.teams)) {
     if (t.id === state.meta.userTeamId) continue;
     const f = t.finances;
     const m = FINANCE.cpuInvestCashMultiple;

@@ -9,7 +9,7 @@ import { isCupComp } from '../../engine/cup/cup';
 import { loanOut, quickSale, toggleShortlist, toggleTransferList } from '../../engine/market/negotiation';
 import { releasePlayer } from '../../engine/market/transfers';
 import { windowStatus } from '../../engine/market/window';
-import { ageOf, playerOvr } from '../../engine/ratings';
+import { ageOf, formatWeight, physicalBonus, playerOvr, typicalWeight } from '../../engine/ratings';
 import { ATTRIBUTE_GROUPS, POSITIONS, type PlayerSeasonStats } from '../../engine/types';
 import { positionRating } from '../../engine/ai/lineup';
 import { POSITION_LABEL, POSITION_NAME, positionFit } from '../../engine/positions';
@@ -38,6 +38,10 @@ export function PlayerPage({ playerId }: { playerId: number }) {
   const season = game.meta.season;
   const userId = game.meta.userTeamId;
   const ovr = playerOvr(p);
+  // Height and weight compared with the average body of his position.
+  const body = physicalBonus(p.height, p.weight, p.position);
+  const typical = typicalWeight(p.height, p.position);
+  const bodyType = p.weight > typical + 6 ? 'fisico pesante' : p.weight < typical - 6 ? 'fisico leggero' : 'fisico nella media del ruolo';
   const team = p.teamId !== null ? game.teams[p.teamId] : null;
   const mine = p.teamId === userId && !p.loan;
   const window = windowStatus(game);
@@ -83,7 +87,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
             {p.firstName} {p.lastName}
           </h1>
           <div className="hero-sub">
-            <Flag regionId={p.regionId} size={20} /> {regionName(p.regionId)} · {ageOf(p, season)} anni · {heightLabel(p.height)} ·{' '}
+            <Flag regionId={p.regionId} size={20} /> {regionName(p.regionId)} · {ageOf(p, season)} anni · {heightLabel(p.height)} · {formatWeight(p.weight)} ·{' '}
             {team ? <a href={href(`/squadra/${team.id}`)} style={{ color: '#fff', fontWeight: 700 }}>{team.name}</a> : 'Svincolato'}
             {p.loan && ` (in prestito da ${game.teams[p.loan.fromTeamId].name})`}
             {p.retired && ` · Ritirato nel ${p.retiredSeason}`}
@@ -159,8 +163,14 @@ export function PlayerPage({ playerId }: { playerId: number }) {
                 {g.keys.map((k) => (
                   <tr key={k}>
                     <td className="muted">{ATTRIBUTE_LABEL[k]}</td>
-                    <td className="num" style={{ width: 40 }}>
+                    <td className="num" style={{ width: 64, whiteSpace: 'nowrap' }}>
                       <b>{p.attrs[k]}</b>
+                      {Math.round(body[k] ?? 0) !== 0 && (
+                        <span className="tiny" title="Effetto di altezza e peso nel suo ruolo" style={{ marginLeft: 4, color: (body[k] ?? 0) > 0 ? 'var(--green, #179a55)' : 'var(--red, #c0392b)' }}>
+                          {(body[k] ?? 0) > 0 ? '+' : ''}
+                          {Math.round(body[k] ?? 0)}
+                        </span>
+                      )}
                     </td>
                     <td style={{ width: '55%' }}>
                       <span className="bar">
@@ -179,6 +189,15 @@ export function PlayerPage({ playerId }: { playerId: number }) {
             <dd>{team ? <TeamLink team={team} plain /> : 'Svincolato'}</dd>
             <dt>Stipendio</dt>
             <dd>{money(p.contract.salary)} / anno</dd>
+            {p.exNba && (
+              <>
+                <dt>Ex NBA</dt>
+                <dd>
+                  {game.teams[p.exNba.teamId]?.name}: {money(p.exNba.salary)} / anno
+                  {p.exNba.salary > p.contract.salary && <span className="small muted"> (ha accettato −{Math.round((1 - p.contract.salary / p.exNba.salary) * 100)}%)</span>}
+                </dd>
+              </>
+            )}
             <dt>Scadenza</dt>
             <dd>{p.teamId === null ? '–' : seasonLabel(p.contract.expiresSeason)}</dd>
             <dt>Condizione</dt>
@@ -195,6 +214,10 @@ export function PlayerPage({ playerId }: { playerId: number }) {
             )}
             <dt>Altezza</dt>
             <dd>{heightLabel(p.height)}</dd>
+            <dt>Peso</dt>
+            <dd>
+              {formatWeight(p.weight)} <span className="small muted">({bodyType})</span>
+            </dd>
             <dt>Espulsioni stagionali</dt>
             <dd>{p.yellowAccum}</dd>
           </dl>

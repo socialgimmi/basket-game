@@ -174,8 +174,12 @@ export interface Player {
   role: Role;
   /** Natural playing position. */
   position: Position;
+  /** Last NBA contract of a player who left the NBA (he accepted a lower salary in Europe). */
+  exNba?: { salary: number; season: number; teamId: number };
   /** Height in centimetres. */
   height: number;
+  /** Weight in kilograms. Height and weight change what he shows on the court (see ratings.ts, physicalBonus). */
+  weight: number;
   /** Other positions he can play almost as well (0-2). */
   altPositions?: Position[];
   attrs: Attributes;
@@ -439,6 +443,8 @@ export interface Team {
   group: string | null;
   /** Zone used to form the groups of a league split in groups. */
   zone?: 'N' | 'C' | 'S';
+  /** NBA clubs: conference. */
+  conference?: 'Est' | 'Ovest';
   /** Club owner's yearly contribution (most European basketball clubs live on it). */
   ownerFunding?: number;
   finances: TeamFinances;
@@ -789,6 +795,8 @@ export interface GameState {
   nextCoachId: number;
   /** Past national cups (most recent last). */
   cups: CupSummary[];
+  /** NBA: archive of the simulated seasons. */
+  nba: NbaState;
   /** End-of-season reviews (most recent last). */
   reviews: SeasonReview[];
   /** Trophies won by the user's club waiting to be celebrated in the UI. */
@@ -921,4 +929,30 @@ export interface IntlState {
   /** Qualifying groups (current and previous season). */
   qualifiers: { compId: string; season: number; groups: { name: string; teams: string[] }[] }[];
   nextMatchId: number;
+}
+
+// ---------------------------------------------------------------------------
+// NBA (CPU only)
+// ---------------------------------------------------------------------------
+
+export interface NbaStandingRow {
+  teamId: number;
+  won: number;
+  lost: number;
+  conference: 'Est' | 'Ovest';
+}
+
+export interface NbaSeasonRecord {
+  season: number;
+  standings: NbaStandingRow[];
+  /** Playoff series: [higher seed, lower seed, wins of each, round 1-4]. */
+  series: { a: number; b: number; winsA: number; winsB: number; round: number }[];
+  championId: number;
+  runnerUpId: number;
+  /** Best player of the season (highest OVR of the champion's rivals included). */
+  mvpId: number | null;
+}
+
+export interface NbaState {
+  history: NbaSeasonRecord[];
 }

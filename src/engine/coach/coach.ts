@@ -20,7 +20,7 @@ import { COACH, TEAM_TRAINING } from '../config';
 import { bestLineup, isAvailable, pickBench } from '../ai/lineup';
 import { FORMATION_IDS, FORMATIONS } from '../formations';
 import { generateName, pickRegion, REGION_BY_ID } from '../generator/regions';
-import { LEAGUE_BY_ID } from '../leagues/leagues';
+import { europeanTeams, LEAGUE_BY_ID } from '../leagues/leagues';
 import { wageFactor, teamEcon } from '../leagues/economy';
 import { teamPlayers } from '../league/roster';
 import type { UnitBoost } from '../match/simulate';
@@ -194,7 +194,7 @@ export function refillFreeCoaches(state: GameState, rng: Rng): void {
   const want = Math.max(COACH.freePoolMin, Math.round(state.teams.length * COACH.freePoolShare));
   const have = freeCoaches(state).length;
   for (let i = have; i < want; i++) {
-    const team = rng.pick(state.teams);
+    const team = rng.pick(europeanTeams(state.teams));
     const region = pickRegion(rng, teamCountry(team), 0.6);
     const ovr = targetOvr(team, rng) - rng.int(0, 6);
     const c = generateCoach(state, rng, { regionId: region.id, ovr, season: state.meta.season });
@@ -209,7 +209,8 @@ export function refillFreeCoaches(state: GameState, rng: Rng): void {
 export function ensureCoaches(state: GameState, rng: Rng, keepFormations = false): void {
   state.coaches ??= {};
   state.nextCoachId ??= 1;
-  for (const team of state.teams) {
+  // NBA clubs (CPU only, no matches in the game) have no coach.
+  for (const team of europeanTeams(state.teams)) {
     if (teamCoach(state, team.id)) continue;
     const region = pickRegion(rng, teamCountry(team), 0.85);
     const coach = generateCoach(state, rng, { regionId: region.id, ovr: targetOvr(team, rng), season: state.meta.season });

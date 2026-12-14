@@ -1,7 +1,7 @@
 import { makeSponsorOffers, startSeasonFinances } from '../finance/finance';
 import { coachTactics, ensureCoaches } from '../coach/coach';
 import { scheduleCups } from '../cup/cup';
-import { competitionIdOf, dayOfRound, GROUP_LABELS, LEAGUES, type LeagueDef } from '../leagues/leagues';
+import { competitionIdOf, europeanTeams, dayOfRound, GROUP_LABELS, LEAGUES, type LeagueDef } from '../leagues/leagues';
 import { scheduleEurope } from '../europe/europe';
 import { generateWorld } from '../generator/world';
 import { emptyIntl, scheduleIntl } from '../intl/intl';
@@ -10,7 +10,7 @@ import type { GameState, Player, Team } from '../types';
 import { teamPlayers } from './roster';
 import { buildFixtures, roundRobin } from './schedule';
 
-export const SAVE_VERSION = 100;
+export const SAVE_VERSION = 101;
 
 export interface NewGameOptions {
   /** Only these leagues (default: all). Used by tests and quick games. */
@@ -115,21 +115,22 @@ export function createGame(opts: NewGameOptions): GameState {
     coaches: {},
     nextCoachId: 1,
     cups: [],
+    nba: { history: [] },
     reviews: [],
     celebrations: [],
   };
   // Every club has a coach, who picks formation and lineup; the team knows his favourite formation.
   ensureCoaches(state, Rng.fromSeed(`${opts.seed}:allenatori`));
   for (const team of state.teams) {
-    const coach = state.coaches[team.coachId!];
-    team.familiarity = { [coach.formations[0]]: 100 };
+    const coach = team.coachId === undefined || team.coachId === null ? undefined : state.coaches[team.coachId];
+    team.familiarity = { [coach?.formations[0] ?? 'classico']: 100 };
     team.tactics = coachTactics(state, team, squadOf(state, team.id));
     team.familiarity = { ...team.familiarity, [team.tactics.formation]: 100 };
   }
   scheduleSeason(state, world.season);
   // First season: every club already has a sponsor and has sold its season tickets.
   const frng = Rng.fromSeed(`${opts.seed}:finanze:${world.season}`);
-  for (const t of state.teams) t.finances.sponsorOffers = makeSponsorOffers(state, t, frng);
+  for (const t of europeanTeams(state.teams)) t.finances.sponsorOffers = makeSponsorOffers(state, t, frng);
   startSeasonFinances(state);
   return state;
 }

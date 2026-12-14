@@ -16,7 +16,7 @@
 
 import { COACH } from '../config';
 import { teamEcon } from '../leagues/economy';
-import { LEAGUE_BY_ID, SEASON_DAYS } from '../leagues/leagues';
+import { europeanTeams, LEAGUE_BY_ID, SEASON_DAYS } from '../leagues/leagues';
 import { teamCompetition } from '../league/game';
 import { computeStandings } from '../league/standings';
 import { roundMoney } from '../ratings';
@@ -417,7 +417,7 @@ export function coachesOffseason(state: GameState, rng: Rng): void {
   }
   // 2. CPU clubs: expired contracts, caretakers, disappointing seasons.
   const vacant: number[] = [];
-  for (const team of state.teams) {
+  for (const team of europeanTeams(state.teams)) {
     if (team.id === userId) continue;
     const coach = teamCoach(state, team.id);
     if (!coach) {
@@ -477,7 +477,7 @@ export function userCoachContractCheck(state: GameState, rng: Rng): void {
     replaceCoach(state, userId, rng);
   }
   // Every club must have a coach.
-  for (const team of state.teams) if (!teamCoach(state, team.id)) replaceCoach(state, team.id, rng);
+  for (const team of europeanTeams(state.teams)) if (!teamCoach(state, team.id)) replaceCoach(state, team.id, rng);
 }
 
 /** Yearly wages of a club's coach. */

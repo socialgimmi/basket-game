@@ -80,6 +80,44 @@ export const HEIGHT: Record<Position, [number, number]> = {
   C: [211, 3.5],
 };
 
+/**
+ * Body mass index (kg/m²) by position: average and standard deviation. Weight
+ * = BMI × height². Guards are lean (≈ 85 kg at 1,90), centres heavy (≈ 113 kg
+ * at 2,11).
+ */
+export const BMI: Record<Position, [number, number]> = {
+  PG: [23.4, 1.2],
+  SG: [23.6, 1.2],
+  SF: [24.2, 1.2],
+  PF: [25.0, 1.3],
+  C: [25.6, 1.4],
+};
+
+/**
+ * Effect of the body on the attributes a player shows on the court, relative
+ * to the average body of the position he plays: points per 5 cm of height
+ * and per 5 kg of weight above (or below) the average for that position at
+ * that height. Different by role: height is worth most to a centre under the
+ * basket, extra weight costs a guard the most in speed. Each attribute moves
+ * at most `cap` points.
+ */
+export const PHYSICAL = {
+  height: {
+    G: { rebounding: 1.5, block: 1.5, perimeterDef: 1.5, threePoint: 0.5, interiorDef: 1, speed: -1.5, ballHandling: -1 },
+    F: { rebounding: 2, block: 2, interiorDef: 1.5, finishing: 1, perimeterDef: 0.5, speed: -1 },
+    C: { rebounding: 3, block: 3, interiorDef: 2.5, finishing: 1.5, post: 1, speed: -0.5 },
+  } as Record<Role, Partial<Record<AttributeKey, number>>>,
+  weight: {
+    G: { strength: 2.5, post: 0.5, speed: -2.5, athleticism: -1.5, stamina: -1.5, perimeterDef: -1.5 },
+    F: { strength: 3, post: 1, interiorDef: 1, rebounding: 0.5, speed: -2, athleticism: -1.5, stamina: -1 },
+    C: { strength: 3, post: 2, interiorDef: 1.5, rebounding: 1, speed: -1.5, athleticism: -1, stamina: -1.5 },
+  } as Record<Role, Partial<Record<AttributeKey, number>>>,
+  cap: 8,
+  /** Yearly weight change after this age (kg): veterans put on weight. */
+  weightGainAge: 29,
+  weightGainPerYear: 0.6,
+};
+
 // ---------------------------------------------------------------------------
 // Ratings
 // ---------------------------------------------------------------------------
@@ -999,4 +1037,59 @@ export const CUP = {
   gateFactor: 0.6,
   /** Neutral venue: each club's share of the gate of every game (× econ). */
   finalGate: 120_000,
+};
+
+// ---------------------------------------------------------------------------
+// NBA (CPU only)
+// ---------------------------------------------------------------------------
+
+/**
+ * The NBA is simulated in summary: its clubs have real rosters (stronger and
+ * far richer than the European ones), a regular season of 82 games decided by
+ * team strength, conference playoffs and a final. Every summer players move
+ * between the NBA and Europe.
+ */
+export const NBA = {
+  games: 82,
+  /** Win probability = logistic((strength A − strength B + home) / scale), strength in OVR points. */
+  homeAdvantage: 1.2,
+  strengthScale: 3.2,
+  /** Playoffs: the best 8 of each conference, best of 7. */
+  playoffTeamsPerConference: 8,
+  bestOf: 7,
+  rosterTarget: 14,
+  rosterMax: 15,
+  /** Players kept when their contract ends: best N of the roster, up to this age, with this chance. */
+  resignTopN: 10,
+  resignMaxAge: 34,
+  resignChance: 0.75,
+  /** Draft: rookies per club each summer, their age and OVR. */
+  rookiesPerTeam: 2,
+  rookieAge: [19, 22] as [number, number],
+  rookieOvr: [64, 75] as [number, number],
+  rookieUsShare: 0.72,
+  /** European players signed by NBA clubs each summer (buyout paid to the European club). */
+  europeSignings: [3, 8] as [number, number],
+  europeMinOvr: 79,
+  /** Young European prospects the NBA wants. */
+  prospectMaxAge: 21,
+  prospectMinPotential: 84,
+  /** Fee paid to the European club, as a share of the player's value (his buyout clause). */
+  europeFee: [1.0, 1.25] as [number, number],
+  /**
+   * Players leaving the NBA for Europe accept a lower salary: they ask a
+   * share of their NBA salary in this range (seeded per player), never less
+   * than the European salary for their level × europePremium.
+   */
+  salaryCut: [0.2, 0.6] as [number, number],
+  europePremium: 1.1,
+  /** Released NBA players CPU European clubs try to sign (minimum OVR). */
+  toEuropeMinOvr: 68,
+  /** NBA clubs let go (for a buyout) only players outside their rotation (rank ≥ this). */
+  sellableFromRank: 9,
+  buyoutShare: 0.25,
+  /** Asking price of rotation players, × value: practically not for sale. */
+  rotationPriceFactor: 4,
+  /** NBA owners always have this much cash for buyouts. */
+  minCash: 200_000_000,
 };

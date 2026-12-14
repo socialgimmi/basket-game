@@ -9,13 +9,13 @@
 import { GENERATION, POSITION_WEIGHTS, TRAINING, TRANSFERS, YOUTH } from '../config';
 import { leagueContext } from '../generator/world';
 import { playerEcon, wageFactor } from '../leagues/economy';
-import { LEAGUE_BY_ID } from '../leagues/leagues';
+import { europeanTeams, LEAGUE_BY_ID } from '../leagues/leagues';
 import { squadOf, youthOf } from '../league/game';
 import { addPlayer } from '../league/roster';
 import { loanPlayer, maxRoster, transferPlayer } from '../market/transfers';
 import { isWindowOpen } from '../market/window';
 import { developPlayer, expectedChange } from '../progression/develop';
-import { ageOf, clampRating, computeOvr, playerOvr, roundMoney, salaryDemand } from '../ratings';
+import { ageOf, clampRating, playerOvr, roundMoney, salaryDemand } from '../ratings';
 import { Rng } from '../rng';
 import { ATTRIBUTE_KEYS, type AttributeKey, type GameState, type Player, type TrainingFocus, type YouthScouting } from '../types';
 import { makeYouthPlayer } from './intake';
@@ -50,7 +50,7 @@ export function trainPlayer(p: Player, youthLevel: number, season: number, sessi
   }
   // Fractions accumulate through rounding noise; keep integers.
   for (const k of ATTRIBUTE_KEYS) p.attrs[k] = clampRating(raw[k]);
-  const after = computeOvr(p.attrs, p.position);
+  const after = playerOvr(p);
   p.potential = Math.min(95, Math.max(p.potential, after));
   return after - before;
 }
@@ -148,10 +148,10 @@ export function academyIntake(state: GameState, rng: Rng): number {
   let total = 0;
   // Level of each league (the academy intake leans towards it).
   const leagueLevels = new Map<string, number>();
-  for (const t of state.teams) leagueLevels.set(t.leagueId, (leagueLevels.get(t.leagueId) ?? 0) + teamLevel(state, t.id));
+  for (const t of europeanTeams(state.teams)) leagueLevels.set(t.leagueId, (leagueLevels.get(t.leagueId) ?? 0) + teamLevel(state, t.id));
   const counts = new Map<string, number>();
-  for (const t of state.teams) counts.set(t.leagueId, (counts.get(t.leagueId) ?? 0) + 1);
-  for (const team of state.teams) {
+  for (const t of europeanTeams(state.teams)) counts.set(t.leagueId, (counts.get(t.leagueId) ?? 0) + 1);
+  for (const team of europeanTeams(state.teams)) {
     const leagueLevel = (leagueLevels.get(team.leagueId) ?? 0) / (counts.get(team.leagueId) ?? 1);
     const youthLevel = team.finances.youthLevel;
     const n = rng.int(YOUTH.perTeamMin, YOUTH.perTeamMax) + (youthLevel >= 4 ? 1 : 0);
@@ -204,7 +204,7 @@ export function extendAcademyContracts(state: GameState): void {
  * the squad is trimmed to YOUTH.squadMax keeping the best prospects.
  */
 export function manageCpuAcademies(state: GameState): void {
-  for (const team of state.teams) {
+  for (const team of europeanTeams(state.teams)) {
     if (team.id === state.meta.userTeamId) continue;
     const ranked = squadOf(state, team.id).map(playerOvr).sort((a, b) => b - a);
     const bar = (ranked[17] ?? 0) - 2;
@@ -271,7 +271,7 @@ export function youthLoanTarget(state: GameState, p: Player): number | null {
   const ovr = playerOvr(p);
   const home = LEAGUE_BY_ID[state.teams[p.teamId ?? 0]?.leagueId]?.country;
   let best: { id: number; score: number } | null = null;
-  for (const t of state.teams) {
+  for (const t of europeanTeams(state.teams)) {
     if (t.id === p.teamId || t.id === state.meta.userTeamId) continue;
     const squad = squadOf(state, t.id);
     if (squad.length >= GENERATION.maxRoster) continue;

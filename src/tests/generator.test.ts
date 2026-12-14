@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GENERATION } from '../engine/config';
-import { GROUP_LABELS, LEAGUES } from '../engine/leagues/leagues';
+import { europeanTeams, GROUP_LABELS, LEAGUES } from '../engine/leagues/leagues';
 import { generateAttributes, generatePlayer } from '../engine/generator/player';
 import { REGION_BY_ID } from '../engine/generator/regions';
 import { generateWorld } from '../engine/generator/world';
@@ -38,7 +38,7 @@ describe('generateWorld', () => {
   });
 
   it('gives every club a youth academy', () => {
-    for (const t of world.teams) {
+    for (const t of europeanTeams(world.teams)) {
       const academy = all.filter((p) => p.teamId === t.id && p.squad === 'youth');
       expect(academy.length).toBeGreaterThanOrEqual(3);
       for (const p of academy) expect(ageOf(p, world.season)).toBeLessThanOrEqual(17);
@@ -52,7 +52,11 @@ describe('generateWorld', () => {
       if (l.groups > 1) for (const g of GROUP_LABELS.slice(0, l.groups)) expect(teams.filter((t) => t.group === g)).toHaveLength(l.teams);
       expect(new Set(teams.map((t) => t.abbrev)).size, l.id).toBe(teams.length);
     }
-    expect(world.teams).toHaveLength(LEAGUES.reduce((s, l) => s + l.teams * l.groups, 0));
+    expect(europeanTeams(world.teams)).toHaveLength(LEAGUES.reduce((s, l) => s + l.teams * l.groups, 0));
+    // Plus the 30 NBA clubs, 15 per conference.
+    const nba = world.teams.filter((t) => t.leagueId === 'nba');
+    expect(nba).toHaveLength(30);
+    expect(nba.filter((t) => t.conference === 'Est')).toHaveLength(15);
     expect(new Set(world.teams.map((t) => t.name)).size).toBe(world.teams.length);
     for (const t of world.teams) expect(t.abbrev).toMatch(/^[A-Z]{3}$/);
   });

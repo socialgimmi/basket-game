@@ -29,6 +29,7 @@ import { FORMATIONS, FORMATION_STYLE } from '../formations';
 import { POSITION_ROLE, positionFit } from '../positions';
 import {
   assistSkill,
+  effectiveAttrs,
   handlingSkill,
   interiorDefSkill,
   midSkill,
@@ -161,7 +162,8 @@ export function newLine(p: Player, teamId: number, role: Role, started: boolean,
 }
 
 function skillsOf(p: Player, pos: Position): Skills {
-  const a = p.attrs;
+  // The body counts for the position he plays on the court.
+  const a = effectiveAttrs(p, pos);
   return {
     fit: Math.sqrt(positionFit(p, pos)),
     scoring: scoringSkill(a),

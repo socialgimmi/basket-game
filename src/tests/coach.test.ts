@@ -69,7 +69,10 @@ describe('coaches', () => {
     const best = fits.reduce((a, b) => (b.f > a.f ? b : a));
     coach.style = worst.s;
     coach.attrs.adaptability = 5;
-    expect(chooseStyle(coach, xi)).toBe(worst.s);
+    // A stubborn coach keeps his style unless it is far worse than the best one.
+    const loyalty = COACH.ownStyleBonus * 0.95 + 0.05;
+    if (best.f - worst.f < loyalty) expect(chooseStyle(coach, xi)).toBe(worst.s);
+    else expect(styleFit(chooseStyle(coach, xi), xi)).toBeGreaterThan(worst.f + loyalty - 1e-9);
     coach.attrs.adaptability = 100;
     if (best.f - worst.f > 0.2) expect(chooseStyle(coach, xi)).not.toBe(worst.s);
   });
