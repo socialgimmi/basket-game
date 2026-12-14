@@ -21,17 +21,17 @@ const FOCUS_LABEL: Record<TeamTrainingFocus, string> = {
   bilanciato: 'Bilanciato',
   attacco: 'Fase offensiva',
   difesa: 'Fase difensiva',
-  possesso: 'Possesso palla',
+  rimbalzi: 'Rimbalzi e lotta sotto canestro',
   fisico: 'Preparazione atletica',
   tattica: 'Tattica',
 };
 const FOCUS_INFO: Record<TeamTrainingFocus, string> = {
   bilanciato: 'Nessun effetto particolare.',
-  attacco: 'Attacco più pericoloso, difesa un po’ meno attenta.',
-  difesa: 'Reparto difensivo più solido, attacco un po’ meno incisivo.',
-  possesso: 'Centrocampo più forte nel controllo del gioco.',
+  attacco: 'Attacco più efficace (tiro e circolazione di palla), difesa un po’ meno attenta.',
+  difesa: 'Difesa più aggressiva e solida, attacco un po’ meno fluido.',
+  rimbalzi: 'Più rimbalzi offensivi e difensivi (secondi tiri), lieve calo di attacco e difesa.',
   fisico: 'I giocatori si stancano meno durante le partite.',
-  tattica: 'L’affiatamento con il modulo cresce il doppio più in fretta.',
+  tattica: 'L’affiatamento con il quintetto cresce il doppio più in fretta.',
 };
 
 const pct = (x: number) => `${x >= 1 ? '+' : ''}${Math.round((x - 1) * 1000) / 10}%`;
@@ -92,9 +92,9 @@ export function TrainingPage() {
               <dd>{pct(TEAM_TRAINING.injury[plan.intensity])}</dd>
               <dt>Crescita dei giovani (≤{TEAM_TRAINING.growthMaxAge} anni, {young} in rosa)</dt>
               <dd>{pct(1 + TEAM_TRAINING.growth[plan.intensity])}</dd>
-              <dt>Attacco · centrocampo · difesa</dt>
+              <dt>Attacco · difesa · rimbalzi</dt>
               <dd>
-                {pct(focusFx.attack)} · {pct(focusFx.midfield)} · {pct(focusFx.defense)}
+                {pct(focusFx.attack)} · {pct(focusFx.defense)} · {pct(focusFx.rebound)}
               </dd>
               {TEAM_TRAINING.attrs[plan.focus].length > 0 && (
                 <>
@@ -107,7 +107,7 @@ export function TrainingPage() {
         </Card>
         <Card title="Affiatamento con i moduli">
           <p className="muted small">
-            Cresce partita dopo partita con il modulo usato e cala lentamente per gli altri. Un modulo poco provato rende la squadra fino al {Math.round(TEAM_TRAINING.familiarityPenalty * 100)}% meno efficace.
+            Cresce partita dopo partita con il quintetto usato e cala lentamente per gli altri. Un quintetto poco provato rende la squadra fino al {Math.round(TEAM_TRAINING.familiarityPenalty * 100)}% meno efficace.
           </p>
           <div className="stack" style={{ gap: 8, marginTop: 8 }} data-testid="familiarity">
             {fams.map(({ f, v }) => (

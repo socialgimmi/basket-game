@@ -1,66 +1,97 @@
 import { useState } from 'react';
 import { POSITIONS } from '../../engine/types';
-import { seasonLeaders, type LeaderRow } from '../../engine/league/stats';
+import { minGames, pct, perGame, seasonLeaders, type LeaderRow } from '../../engine/league/stats';
 import { playerOvr } from '../../engine/ratings';
 import { useGame } from '../../store/gameStore';
 import { Ovr, PosBadge } from '../components/Badges';
 import { PlayerCell, TeamLink } from '../components/Links';
 import { PageHead } from '../components/Page';
 import { SortableTable, type Column } from '../components/SortableTable';
-import { seasonLabel } from '../format';
+import { dec, seasonLabel } from '../format';
 import { competitionName, LeaguePicker, userCompetitionId } from '../leagues';
 
-type Tab = 'marcatori' | 'assist' | 'voti' | 'portieri' | 'disciplina';
+type Tab = 'punti' | 'rimbalzi' | 'assist' | 'valutazione' | 'tiro' | 'difesa';
+const TABS: Tab[] = ['punti', 'rimbalzi', 'assist', 'valutazione', 'tiro', 'difesa'];
 
 export function StatsPage() {
   const game = useGame();
-  const [tab, setTab] = useState<Tab>('marcatori');
+  const [tab, setTab] = useState<Tab>('punti');
   const seasons = [...new Set(Object.values(game.players).flatMap((p) => p.stats.map((s) => s.season)))].sort((a, b) => b - a);
   const [season, setSeason] = useState(seasons[0] ?? game.meta.season);
   const [comp, setComp] = useState(() => userCompetitionId(game));
   const all = seasonLeaders(game, season, comp);
-  const minApps = Math.max(1, Math.floor(Math.max(0, ...all.map((r) => r.totals.appearances)) / 3));
-
-  const rows: LeaderRow[] = {
-    marcatori: all.filter((r) => r.totals.goals > 0),
-    assist: all.filter((r) => r.totals.assists > 0),
-    voti: all.filter((r) => r.totals.appearances >= minApps),
-    portieri: all.filter((r) => r.player.role === 'POR' && r.totals.minutes > 0),
-    disciplina: all.filter((r) => r.totals.yellowCards + r.totals.redCards > 0),
-  }[tab];
+  const minApps = minGames(all);
+  const qualified = all.filter((r) => r.totals.appearances >= minApps);
 
   const t = (r: LeaderRow) => r.totals;
+  const pg = (r: LeaderRow, v: number) => perGame(v, t(r).appearances);
+  const reb = (r: LeaderRow) => t(r).oreb + t(r).dreb;
+  const rows: LeaderRow[] = {
+    punti: qualified.filter((r) => t(r).points > 0),
+    rimbalzi: qualified.filter((r) => reb(r) > 0),
+    assist: qualified.filter((r) => t(r).assists > 0),
+    valutazione: qualified,
+    tiro: qualified.filter((r) => t(r).fga >= 2 * t(r).appearances),
+    difesa: qualified.filter((r) => t(r).steals + t(r).blocks > 0),
+  }[tab];
+
+  const num = (key: string, label: string, v: (r: LeaderRow) => number, opts: { bold?: boolean; title?: string; fmt?: (x: number) => string } = {}): Column<LeaderRow> => ({
+    key,
+    label,
+    title: opts.title,
+    numeric: true,
+    sort: v,
+    render: (r) => (opts.bold ? <b>{(opts.fmt ?? dec)(v(r))}</b> : (opts.fmt ?? dec)(v(r))),
+  });
+  const int = (x: number) => String(x);
   const common: Column<LeaderRow>[] = [
     { key: 'name', label: 'Giocatore', sort: (r) => r.player.lastName, render: (r) => <PlayerCell game={game} player={r.player} size={30} /> },
     { key: 'role', label: 'Ruolo', sort: (r) => POSITIONS.indexOf(r.player.position), render: (r) => <PosBadge pos={r.player.position} /> },
     { key: 'team', label: 'Squadra', sort: (r) => game.teams[r.teamId].name, render: (r) => <TeamLink team={game.teams[r.teamId]} short size={18} /> },
     { key: 'ovr', label: 'OVR', numeric: true, sort: (r) => playerOvr(r.player), render: (r) => <Ovr value={playerOvr(r.player)} /> },
-    { key: 'apps', label: 'PG', title: 'Presenze', numeric: true, sort: (r) => t(r).appearances, render: (r) => t(r).appearances },
-    { key: 'min', label: 'Min', numeric: true, sort: (r) => t(r).minutes, render: (r) => t(r).minutes },
+    num('apps', 'PG', (r) => t(r).appearances, { title: 'Partite giocate', fmt: int }),
+    num('min', 'Min', (r) => pg(r, t(r).minutes), { title: 'Minuti a partita' }),
   ];
   const extra: Record<Tab, Column<LeaderRow>[]> = {
-    marcatori: [
-      { key: 'goals', label: 'Gol', numeric: true, sort: (r) => t(r).goals, render: (r) => <b>{t(r).goals}</b> },
-      { key: 'shots', label: 'Tiri', numeric: true, sort: (r) => t(r).shots, render: (r) => t(r).shots },
-      { key: 'assists', label: 'Assist', numeric: true, sort: (r) => t(r).assists, render: (r) => t(r).assists },
+    punti: [
+      num('ppg', 'Pt/g', (r) => pg(r, t(r).points), { bold: true, title: 'Punti a partita' }),
+      num('pts', 'Pt', (r) => t(r).points, { title: 'Punti totali', fmt: int }),
+      num('fg', 'TC%', (r) => pct(t(r).fgm, t(r).fga), { title: 'Tiri dal campo %' }),
+      num('tp', '3P%', (r) => pct(t(r).tpm, t(r).tpa), { title: 'Tiri da 3 %' }),
+      num('ft', 'TL%', (r) => pct(t(r).ftm, t(r).fta), { title: 'Tiri liberi %' }),
+    ],
+    rimbalzi: [
+      num('rpg', 'Rim/g', (r) => pg(r, reb(r)), { bold: true, title: 'Rimbalzi a partita' }),
+      num('or', 'Off/g', (r) => pg(r, t(r).oreb), { title: 'Rimbalzi offensivi a partita' }),
+      num('dr', 'Dif/g', (r) => pg(r, t(r).dreb), { title: 'Rimbalzi difensivi a partita' }),
+      num('reb', 'Tot', reb, { title: 'Rimbalzi totali', fmt: int }),
     ],
     assist: [
-      { key: 'assists', label: 'Assist', numeric: true, sort: (r) => t(r).assists, render: (r) => <b>{t(r).assists}</b> },
-      { key: 'goals', label: 'Gol', numeric: true, sort: (r) => t(r).goals, render: (r) => t(r).goals },
+      num('apg', 'Ass/g', (r) => pg(r, t(r).assists), { bold: true, title: 'Assist a partita' }),
+      num('tov', 'PP/g', (r) => pg(r, t(r).turnovers), { title: 'Palle perse a partita' }),
+      num('ast', 'Tot', (r) => t(r).assists, { title: 'Assist totali', fmt: int }),
     ],
-    voti: [{ key: 'rating', label: 'Voto medio', numeric: true, sort: (r) => t(r).avgRating, render: (r) => <b>{t(r).avgRating.toFixed(2)}</b> }],
-    portieri: [
-      { key: 'cs', label: 'Porta inviolata', numeric: true, sort: (r) => t(r).cleanSheets, render: (r) => <b>{t(r).cleanSheets}</b> },
-      { key: 'gc', label: 'Gol subiti', numeric: true, sort: (r) => t(r).goalsConceded, render: (r) => t(r).goalsConceded },
-      { key: 'saves', label: 'Parate', numeric: true, sort: (r) => t(r).saves, render: (r) => t(r).saves },
-      { key: 'rating', label: 'Voto', numeric: true, sort: (r) => t(r).avgRating, render: (r) => t(r).avgRating.toFixed(2) },
+    valutazione: [
+      num('pir', 'Val', (r) => t(r).avgRating, { bold: true, title: 'Valutazione media (PIR)' }),
+      num('ppg', 'Pt/g', (r) => pg(r, t(r).points)),
+      num('rpg', 'Rim/g', (r) => pg(r, reb(r))),
+      num('apg', 'Ass/g', (r) => pg(r, t(r).assists)),
+      num('pm', '+/-', (r) => pg(r, t(r).plusMinus), { title: 'Plus/minus a partita' }),
     ],
-    disciplina: [
-      { key: 'yc', label: 'Amm.', numeric: true, sort: (r) => t(r).yellowCards, render: (r) => <b>{t(r).yellowCards}</b> },
-      { key: 'rc', label: 'Esp.', numeric: true, sort: (r) => t(r).redCards, render: (r) => t(r).redCards },
+    tiro: [
+      num('fg', 'TC%', (r) => pct(t(r).fgm, t(r).fga), { bold: true, title: 'Tiri dal campo %' }),
+      num('two', '2P%', (r) => pct(t(r).fgm - t(r).tpm, t(r).fga - t(r).tpa), { title: 'Tiri da 2 %' }),
+      num('tp', '3P%', (r) => pct(t(r).tpm, t(r).tpa), { title: 'Tiri da 3 %' }),
+      num('tpm', '3PM', (r) => t(r).tpm, { title: 'Triple segnate', fmt: int }),
+      num('ft', 'TL%', (r) => pct(t(r).ftm, t(r).fta), { title: 'Tiri liberi %' }),
+    ],
+    difesa: [
+      num('spg', 'Rec/g', (r) => pg(r, t(r).steals), { bold: true, title: 'Palle recuperate a partita' }),
+      num('bpg', 'Stp/g', (r) => pg(r, t(r).blocks), { title: 'Stoppate a partita' }),
+      num('fpg', 'Falli/g', (r) => pg(r, t(r).fouls), { title: 'Falli commessi a partita' }),
     ],
   };
-  const defaultKey = { marcatori: 'goals', assist: 'assists', voti: 'rating', portieri: 'cs', disciplina: 'yc' }[tab];
+  const defaultKey = { punti: 'ppg', rimbalzi: 'rpg', assist: 'apg', valutazione: 'pir', tiro: 'fg', difesa: 'spg' }[tab];
 
   return (
     <>
@@ -69,7 +100,7 @@ export function StatsPage() {
       </PageHead>
       <div className="toolbar">
         <div className="tabs">
-          {(['marcatori', 'assist', 'voti', 'portieri', 'disciplina'] as Tab[]).map((x) => (
+          {TABS.map((x) => (
             <button key={x} className={tab === x ? 'active' : ''} onClick={() => setTab(x)}>
               {x[0].toUpperCase() + x.slice(1)}
             </button>
@@ -82,7 +113,7 @@ export function StatsPage() {
             </option>
           ))}
         </select>
-        {tab === 'voti' && <span className="muted small">Minimo {minApps} presenze</span>}
+        <span className="muted small">Minimo {minApps} partite giocate{tab === 'tiro' ? ', 2 tiri a partita' : ''}</span>
       </div>
       <div className="card flush">
       <SortableTable

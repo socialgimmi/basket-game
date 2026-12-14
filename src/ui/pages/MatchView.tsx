@@ -1,31 +1,27 @@
 import { FastForward, Pause, Play } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import type { GameState, MatchEvent, MatchResult, PlayerMatchLine } from '../../engine/types';
-import { cupName, isCupComp } from '../../engine/cup/cup';
-import { EURO_BY_ID, isEuroComp } from '../../engine/europe/europe';
+import type { GameState, MatchEvent, MatchResult, PlayerMatchLine, TeamMatchStats } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { PosBadge, RoleBadge } from '../components/Badges';
 import { Crest } from '../components/Crest';
+import { fixtureLabel } from '../components/FixtureRow';
 import { PlayerCell, PlayerLink, TeamLink } from '../components/Links';
 import { Card } from '../components/Page';
-import { minuteLabel } from '../format';
+import { minuteLabel, otLabel, periodLabel } from '../format';
 
 const ICON: Record<MatchEvent['type'], string> = {
-  goal: '⚽',
-  penaltyGoal: '⚽',
-  ownGoal: '⚽',
-  shotSaved: '🧤',
-  shotWide: '↗',
-  shotBlocked: '⛔',
-  yellow: '🟨',
-  red: '🟥',
+  basket: '🏀',
+  freeThrows: '◎',
+  block: '✋',
+  steal: '⚡',
+  foulOut: '✖',
+  ejection: '🟥',
   injury: '✚',
-  sub: '⇄',
+  period: '⏱',
 };
-const SHOT_TYPES = new Set<MatchEvent['type']>(['goal', 'penaltyGoal', 'shotSaved', 'shotWide', 'shotBlocked']);
-const ON_TARGET = new Set<MatchEvent['type']>(['goal', 'penaltyGoal', 'shotSaved']);
-const GOAL_TYPES = new Set<MatchEvent['type']>(['goal', 'penaltyGoal', 'ownGoal']);
-const MINOR = new Set<MatchEvent['type']>(['shotSaved', 'shotWide', 'shotBlocked']);
+const MINOR = new Set<MatchEvent['type']>(['block', 'steal', 'freeThrows']);
+/** Game seconds advanced at every tick of the live replay. */
+const TICK_SECONDS = 20;
 
 function describe(game: GameState, e: MatchEvent) {
   const p = game.players[e.playerId];
@@ -33,67 +29,55 @@ function describe(game: GameState, e: MatchEvent) {
   const name = p ? <PlayerLink player={p} short /> : '?';
   const other = o ? <PlayerLink player={o} short /> : null;
   switch (e.type) {
-    case 'goal':
+    case 'basket':
       return (
         <>
-          <b>GOL!</b> {name}
+          <b>{e.points === 3 ? 'Tripla' : 'Canestro'}</b> di {name}
+          {e.andOne && <b> + fallo!</b>}
           {other && <span className="muted"> · assist {other}</span>}
         </>
       );
-    case 'penaltyGoal':
+    case 'freeThrows':
       return (
         <>
-          <b>GOL su rigore!</b> {name}
+          {name} ai liberi: {e.points}/{e.attempts}
         </>
       );
-    case 'ownGoal':
+    case 'block':
       return (
         <>
-          <b>Autogol</b> di {name}
+          Stoppata di {name}
+          {other && <span className="muted"> su {other}</span>}
         </>
       );
-    case 'shotSaved':
-      return <>Tiro di {name}, parato</>;
-    case 'shotWide':
-      return <>Tiro di {name}, fuori</>;
-    case 'shotBlocked':
-      return <>Tiro di {name}, murato</>;
-    case 'yellow':
-      return <>Ammonito {name}</>;
-    case 'red':
+    case 'steal':
       return (
         <>
-          Espulso {name}
-          {e.secondYellow ? ' (doppia ammonizione)' : ''}
+          Palla rubata da {name}
+          {other && <span className="muted"> a {other}</span>}
         </>
       );
+    case 'foulOut':
+      return <>{name} esce per 5 falli</>;
+    case 'ejection':
+      return <>Espulso {name} (fallo da espulsione)</>;
     case 'injury':
       return (
         <>
           Infortunio per {name}
-          {e.injury && <span className="muted"> · {e.injury.type}, {e.injury.matchesRemaining} giornate</span>}
+          {e.injury && <span className="muted"> · {e.injury.type}, {e.injury.matchesRemaining} partite</span>}
         </>
       );
-    case 'sub':
-      return (
-        <>
-          Cambio: entra {other}, esce {name}
-        </>
-      );
+    case 'period':
+      return <b>Fine {e.period <= 4 ? `${e.period}º quarto` : `${e.period - 4}º supplementare`}</b>;
   }
 }
 
-/** Ordered list of clock ticks: 1..45, 45+1.., 46..90, 90+1.. */
-function buildTicks(events: MatchEvent[]): { minute: number; added?: number }[] {
-  const maxAdded = (m: number) => Math.max(0, ...events.filter((e) => e.minute === m && e.added).map((e) => e.added!));
-  const ticks: { minute: number; added?: number }[] = [];
-  for (let m = 1; m <= 45; m++) ticks.push({ minute: m });
-  for (let a = 1; a <= maxAdded(45); a++) ticks.push({ minute: 45, added: a });
-  for (let m = 46; m <= 90; m++) ticks.push({ minute: m });
-  for (let a = 1; a <= Math.max(maxAdded(90), 2); a++) ticks.push({ minute: 90, added: a });
-  return ticks;
+/** Competition and round of a match, for the scoreboard. */
+function compLabel(game: GameState, r: MatchResult): string {
+  const f = game.fixtures.find((x) => x.id === r.fixtureId);
+  return f ? fixtureLabel(game, f) : `Giornata ${r.round}`;
 }
-const key = (e: { minute: number; added?: number }) => e.minute * 100 + (e.added ?? 0);
 
 export function MatchView({ fixtureId, live }: { fixtureId: number; live: boolean }) {
   const game = useGame();
@@ -105,7 +89,7 @@ export function MatchView({ fixtureId, live }: { fixtureId: number; live: boolea
       <Card title={<span className="row"><TeamLink team={game.teams[fixture.homeId]} /> – <TeamLink team={game.teams[fixture.awayId]} /></span>}>
         <p>
           {fixture.result
-            ? `Risultato finale ${fixture.result.homeGoals} - ${fixture.result.awayGoals}. Il resoconto dettagliato è disponibile solo per la stagione in corso.`
+            ? `Risultato finale ${fixture.result.homeScore} - ${fixture.result.awayScore}${fixture.result.ot ? ` ${otLabel(fixture.result.ot)}` : ''}. Il resoconto dettagliato è disponibile solo per la stagione in corso.`
             : 'Partita non ancora giocata.'}
         </p>
       </Card>
@@ -131,13 +115,16 @@ function StatBar({ label, home, away, format = String, color }: { label: string;
   );
 }
 
+const pctOf = (m: number, a: number) => (a ? Math.round((m / a) * 100) : 0);
+
 function Replay({ game, result, live }: { game: GameState; result: MatchResult; live: boolean }) {
-  const ticks = useMemo(() => buildTicks(result.events), [result]);
-  const [tick, setTick] = useState(live ? 0 : ticks.length);
+  const end = useMemo(() => Math.max(2400, ...result.events.map((e) => e.time)), [result]);
+  const ticks = Math.ceil(end / TICK_SECONDS);
+  const [tick, setTick] = useState(live ? 0 : ticks);
   const [speed, setSpeed] = useState(1);
   const [paused, setPaused] = useState(false);
   const [showMinor, setShowMinor] = useState(true);
-  const finished = tick >= ticks.length;
+  const finished = tick >= ticks;
 
   useEffect(() => {
     if (finished || paused) return;
@@ -145,13 +132,16 @@ function Replay({ game, result, live }: { game: GameState; result: MatchResult; 
     return () => clearTimeout(id);
   }, [tick, finished, paused, speed]);
 
-  const now = finished ? Infinity : key(ticks[Math.max(0, tick - 1)]);
-  const shown = result.events.filter((e) => key(e) <= now);
+  const now = finished ? Infinity : tick * TICK_SECONDS;
+  const shown = result.events.filter((e) => e.time <= now);
   const home = game.teams[result.homeId];
   const away = game.teams[result.awayId];
-  const score = [home.id, away.id].map((id) => shown.filter((e) => GOAL_TYPES.has(e.type) && e.teamId === id).length);
-  const count = (teamId: number, set: Set<MatchEvent['type']>) => shown.filter((e) => e.teamId === teamId && set.has(e.type)).length;
-  const clock = finished ? 'Finale' : tick === 0 ? 'Fischio d’inizio' : minuteLabel(ticks[tick - 1]);
+  const last = [...shown].reverse().find((e) => e.score);
+  const score = finished ? [result.homeScore, result.awayScore] : (last?.score ?? [0, 0]);
+  const count = (teamId: number, type: MatchEvent['type'], f: (e: MatchEvent) => number = () => 1) =>
+    shown.filter((e) => e.teamId === teamId && e.type === type).reduce((s, e) => s + f(e), 0);
+  const nowEvent = { time: now, period: now <= 2400 ? Math.min(4, Math.floor(now / 600) + 1) : 5 + Math.floor((now - 2400) / 300) };
+  const clock = finished ? `Finale${result.ot ? ` ${otLabel(result.ot)}` : ''}` : tick === 0 ? 'Palla a due' : minuteLabel(nowEvent);
   // Bar colours: club colours, but readable (no white) and distinct from each other.
   const usable = (c: string) => (['#f4f4f4', '#ffffff'].includes(c.toLowerCase()) ? '#94a3b8' : c);
   const dist = (a: string, b: string) => {
@@ -164,6 +154,8 @@ function Replay({ game, result, live }: { game: GameState; result: MatchResult; 
   if (dist(homeBar, awayBar) < 120) awayBar = dist(homeBar, usable(away.colors[1])) >= 120 ? usable(away.colors[1]) : '#64748b';
   const barColors: [string, string] = [homeBar, awayBar];
   const feed = [...shown].reverse().filter((e) => showMinor || !MINOR.has(e.type));
+  const H = result.home;
+  const A = result.away;
 
   return (
     <>
@@ -181,7 +173,7 @@ function Replay({ game, result, live }: { game: GameState; result: MatchResult; 
             <span>{away.name}</span>
           </div>
           <div className="sb-clock">
-            {isEuroComp(result.competitionId) ? EURO_BY_ID[result.competitionId].short : isCupComp(result.competitionId) ? cupName(result.competitionId.slice(4)) : `Giornata ${result.round}`} · {clock}
+            {compLabel(game, result)} · {clock}
           </div>
         </div>
       </div>
@@ -197,32 +189,48 @@ function Replay({ game, result, live }: { game: GameState; result: MatchResult; 
               </button>
             ))}
           </div>
-          <button className="btn-primary" onClick={() => setTick(ticks.length)}>
+          <button className="btn-primary" onClick={() => setTick(ticks)}>
             <FastForward size={15} /> Vai alla fine
           </button>
         </div>
       )}
+      {finished && <PeriodsTable game={game} result={result} />}
       <div className="grid grid-3">
         <Card title="Statistiche">
           <div className="stat-bars">
-            {finished && <StatBar label="Possesso" home={result.home.possession} away={result.away.possession} format={(v) => `${v}%`} color={barColors} />}
-            <StatBar label="Tiri" home={count(home.id, SHOT_TYPES)} away={count(away.id, SHOT_TYPES)} color={barColors} />
-            <StatBar label="Tiri in porta" home={count(home.id, ON_TARGET)} away={count(away.id, ON_TARGET)} color={barColors} />
-            <StatBar label="Ammonizioni" home={count(home.id, new Set(['yellow']))} away={count(away.id, new Set(['yellow']))} color={barColors} />
-            <StatBar label="Espulsioni" home={count(home.id, new Set(['red']))} away={count(away.id, new Set(['red']))} color={barColors} />
+            {finished ? (
+              <>
+                <StatBar label="Tiri dal campo %" home={pctOf(H.fgm, H.fga)} away={pctOf(A.fgm, A.fga)} format={(v) => `${v}%`} color={barColors} />
+                <StatBar label="Tiri da 2" home={H.fgm - H.tpm} away={A.fgm - A.tpm} color={barColors} />
+                <StatBar label="Tiri da 3" home={H.tpm} away={A.tpm} color={barColors} />
+                <StatBar label="Tiri liberi" home={H.ftm} away={A.ftm} color={barColors} />
+                <StatBar label="Rimbalzi" home={H.oreb + H.dreb} away={A.oreb + A.dreb} color={barColors} />
+                <StatBar label="Assist" home={H.assists} away={A.assists} color={barColors} />
+                <StatBar label="Palle perse" home={H.turnovers} away={A.turnovers} color={barColors} />
+                <StatBar label="Falli" home={H.fouls} away={A.fouls} color={barColors} />
+              </>
+            ) : (
+              <>
+                <StatBar label="Canestri" home={count(home.id, 'basket')} away={count(away.id, 'basket')} color={barColors} />
+                <StatBar label="Triple" home={count(home.id, 'basket', (e) => (e.points === 3 ? 1 : 0))} away={count(away.id, 'basket', (e) => (e.points === 3 ? 1 : 0))} color={barColors} />
+                <StatBar label="Liberi segnati" home={count(home.id, 'freeThrows', (e) => e.points ?? 0)} away={count(away.id, 'freeThrows', (e) => e.points ?? 0)} color={barColors} />
+                <StatBar label="Recuperi" home={count(home.id, 'steal')} away={count(away.id, 'steal')} color={barColors} />
+                <StatBar label="Stoppate" home={count(home.id, 'block')} away={count(away.id, 'block')} color={barColors} />
+              </>
+            )}
           </div>
         </Card>
-        <Card title="Cronaca" className="span-2" flush action={<label className="row small"><input type="checkbox" checked={showMinor} onChange={(e) => setShowMinor(e.target.checked)} /> Tutti i tiri</label>}>
+        <Card title="Cronaca" className="span-2" flush action={<label className="row small"><input type="checkbox" checked={showMinor} onChange={(e) => setShowMinor(e.target.checked)} /> Tutte le azioni</label>}>
           <ul className="timeline" data-testid="events">
             {feed.map((e, i) => (
-              <li key={`${key(e)}-${i}`} className={GOAL_TYPES.has(e.type) ? 'goal' : MINOR.has(e.type) ? 'minor' : ''}>
-                <span className="ev-min">{minuteLabel(e)}</span>
+              <li key={`${e.time}-${i}`} className={e.type === 'basket' && e.points === 3 ? 'goal' : MINOR.has(e.type) ? 'minor' : ''}>
+                <span className="ev-min">{e.type === 'period' ? periodLabel(e.period) : minuteLabel(e)}</span>
                 <span className="ev-icon">{ICON[e.type]}</span>
                 <span className="row" style={{ gap: 8 }}>
-                  <Crest team={game.teams[e.teamId]} size={16} />
+                  {e.type !== 'period' && <Crest team={game.teams[e.teamId]} size={16} />}
                   <span>{describe(game, e)}</span>
                 </span>
-                <span className="ev-score">{e.score && GOAL_TYPES.has(e.type) ? `${e.score[0]}-${e.score[1]}` : ''}</span>
+                <span className="ev-score">{e.score && (e.type === 'basket' || e.type === 'freeThrows' || e.type === 'period') ? `${e.score[0]}-${e.score[1]}` : ''}</span>
               </li>
             ))}
             {feed.length === 0 && <li className="minor">Le squadre entrano in campo…</li>}
@@ -230,10 +238,10 @@ function Replay({ game, result, live }: { game: GameState; result: MatchResult; 
         </Card>
       </div>
       {finished && (
-        <div className="grid grid-2" style={{ marginTop: 16 }}>
+        <div className="grid" style={{ marginTop: 16 }}>
           {[home, away].map((t) => (
             <Card key={t.id} title={<span className="row"><Crest team={t} size={22} /> {t.name}</span>} flush>
-              <LinesTable game={game} lines={result.players.filter((l) => l.teamId === t.id)} />
+              <BoxScore game={game} lines={result.players.filter((l) => l.teamId === t.id)} team={t.id === home.id ? H : A} />
             </Card>
           ))}
         </div>
@@ -242,42 +250,111 @@ function Replay({ game, result, live }: { game: GameState; result: MatchResult; 
   );
 }
 
-function LinesTable({ game, lines }: { game: GameState; lines: PlayerMatchLine[] }) {
+function PeriodsTable({ game, result }: { game: GameState; result: MatchResult }) {
+  const n = Math.max(result.home.periods.length, result.away.periods.length);
+  return (
+    <Card flush>
+      <div className="table-wrap">
+        <table className="compact" data-testid="periods">
+          <thead>
+            <tr>
+              <th>Squadra</th>
+              {Array.from({ length: n }, (_, i) => (
+                <th key={i} className="num">{periodLabel(i + 1)}</th>
+              ))}
+              <th className="num">Tot</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[
+              [result.homeId, result.home, result.homeScore],
+              [result.awayId, result.away, result.awayScore],
+            ].map(([id, s, tot]) => (
+              <tr key={id as number}>
+                <td><TeamLink team={game.teams[id as number]} /></td>
+                {(s as TeamMatchStats).periods.map((p, i) => (
+                  <td key={i} className="num">{p}</td>
+                ))}
+                <td className="num"><b>{tot as number}</b></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+const shot = (m: number, a: number) => (a ? `${m}/${a}` : '');
+
+function BoxScore({ game, lines, team }: { game: GameState; lines: PlayerMatchLine[]; team: TeamMatchStats }) {
   return (
     <div className="table-wrap">
-      <table className="compact">
+      <table className="compact" data-testid="boxscore">
         <thead>
           <tr>
             <th>Giocatore</th>
-            <th>Ruolo</th>
+            <th>Pos</th>
             <th className="num">Min</th>
-            <th className="num">Gol</th>
-            <th className="num">Ass.</th>
-            <th className="num">Voto</th>
+            <th className="num">Pt</th>
+            <th className="num" title="Tiri da 2 segnati/tentati">2P</th>
+            <th className="num" title="Tiri da 3 segnati/tentati">3P</th>
+            <th className="num" title="Tiri liberi segnati/tentati">TL</th>
+            <th className="num" title="Rimbalzi offensivi/difensivi">R (o/d)</th>
+            <th className="num" title="Assist">As</th>
+            <th className="num" title="Palle recuperate">Rec</th>
+            <th className="num" title="Palle perse">PP</th>
+            <th className="num" title="Stoppate">Stp</th>
+            <th className="num" title="Falli commessi">F</th>
+            <th className="num">+/-</th>
+            <th className="num" title="Valutazione (PIR)">Val</th>
           </tr>
         </thead>
         <tbody>
           {lines.map((l) => {
             const p = game.players[l.playerId];
             return (
-              <tr key={l.playerId} className={l.started ? undefined : 'muted'}>
+              <tr key={l.playerId} className={l.minutes > 0 ? undefined : 'muted'}>
                 <td>
-                  {p ? <PlayerCell game={game} player={p} size={26} short sub={l.started ? undefined : <span>subentrato</span>} /> : '?'}
-                  {l.yellow > 0 && ' 🟨'}
-                  {l.red > 0 && ' 🟥'}
+                  {p ? <PlayerCell game={game} player={p} size={26} short sub={l.started ? <span>quintetto</span> : undefined} /> : '?'}
+                  {l.fouledOut && <span className="badge" title="Uscito per 5 falli"> 5F</span>}
                 </td>
-                <td>
-                  {l.pos ? <PosBadge pos={l.pos} /> : <RoleBadge role={l.role} />}
-                </td>
+                <td>{l.pos ? <PosBadge pos={l.pos} /> : <RoleBadge role={l.role} />}</td>
                 <td className="num">{l.minutes}</td>
-                <td className="num">{l.goals || ''}</td>
+                <td className="num"><b>{l.points}</b></td>
+                <td className="num">{shot(l.fgm - l.tpm, l.fga - l.tpa)}</td>
+                <td className="num">{shot(l.tpm, l.tpa)}</td>
+                <td className="num">{shot(l.ftm, l.fta)}</td>
+                <td className="num">{l.oreb + l.dreb ? `${l.oreb + l.dreb} (${l.oreb}/${l.dreb})` : ''}</td>
                 <td className="num">{l.assists || ''}</td>
+                <td className="num">{l.steals || ''}</td>
+                <td className="num">{l.turnovers || ''}</td>
+                <td className="num">{l.blocks || ''}</td>
+                <td className="num">{l.fouls || ''}</td>
+                <td className="num">{l.minutes ? (l.plusMinus > 0 ? `+${l.plusMinus}` : l.plusMinus) : ''}</td>
                 <td className="num">
-                  <b className={l.rating >= 7 ? 't-top' : l.rating < 5.5 ? 't-bad' : ''}>{l.rating.toFixed(1)}</b>
+                  <b className={l.rating >= 20 ? 't-top' : l.rating < 0 ? 't-bad' : ''}>{l.rating}</b>
                 </td>
               </tr>
             );
           })}
+          <tr>
+            <td><b>Squadra</b></td>
+            <td />
+            <td className="num">{lines.reduce((s, l) => s + l.minutes, 0)}</td>
+            <td className="num"><b>{team.points}</b></td>
+            <td className="num">{shot(team.fgm - team.tpm, team.fga - team.tpa)}</td>
+            <td className="num">{shot(team.tpm, team.tpa)}</td>
+            <td className="num">{shot(team.ftm, team.fta)}</td>
+            <td className="num">{`${team.oreb + team.dreb} (${team.oreb}/${team.dreb})`}</td>
+            <td className="num">{team.assists}</td>
+            <td className="num">{team.steals}</td>
+            <td className="num">{team.turnovers}</td>
+            <td className="num">{team.blocks}</td>
+            <td className="num">{team.fouls}</td>
+            <td />
+            <td />
+          </tr>
         </tbody>
       </table>
     </div>

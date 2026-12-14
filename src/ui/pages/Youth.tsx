@@ -7,7 +7,7 @@ import { REGIONS } from '../../engine/generator/regions';
 import { loanedOut, squadOf, youthOf } from '../../engine/league/game';
 import { ageOf, playerOvr } from '../../engine/ratings';
 import { POSITIONS, ROLES, TRAINING_FOCUSES, type Player, type TrainingFocus, type YouthScouting } from '../../engine/types';
-import { demoteToAcademy, loanYouth, promoteToFirstTeam, releaseYouth, setScouting, setTrainingFocus, youthLoanTarget } from '../../engine/youth/academy';
+import { defaultFocus, demoteToAcademy, loanYouth, promoteToFirstTeam, releaseYouth, setScouting, setTrainingFocus, youthLoanTarget } from '../../engine/youth/academy';
 import { useGame, useGameStore } from '../../store/gameStore';
 import { LevelDots, Ovr, PosBadge } from '../components/Badges';
 import { Crest } from '../components/Crest';
@@ -52,7 +52,7 @@ export function YouthPage() {
         label: 'Allenamento',
         render: (p) => (
           <select
-            value={p.trainingFocus ?? (p.role === 'POR' ? 'portiere' : 'bilanciato')}
+            value={p.trainingFocus ?? defaultFocus(p)}
             onChange={(e) => void mutate((g) => setTrainingFocus(g, p.id, e.target.value as TrainingFocus))}
             aria-label={`Allenamento di ${p.lastName}`}
           >
@@ -210,7 +210,7 @@ export function YouthPage() {
       {mine && youngSeniors.length > 0 && (
         <div style={{ marginTop: 16 }}>
           <Card title="Giovani in prima squadra">
-            <p className="muted small">I giocatori sotto i {YOUTH.graduationAge} anni possono tornare nel vivaio per allenarsi con la Primavera.</p>
+            <p className="muted small">I giocatori sotto i {YOUTH.graduationAge} anni possono tornare nel vivaio per allenarsi con la squadra giovanile.</p>
             <div className="stack" style={{ gap: 8 }}>
               {youngSeniors.map((p) => (
                 <div key={p.id} className="row">

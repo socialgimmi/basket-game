@@ -4,22 +4,23 @@ import {
   confederationOf,
   INTL_COMPS,
   intlRanking,
-  isAfricaCupSeason,
   isEuroSeason,
+  isOlympicSeason,
   isWorldCupSeason,
   nationName,
   nationStrength,
+  nextTournamentName,
   qualifierTables,
 } from '../../engine/intl/intl';
 import { squadOf } from '../../engine/league/game';
 import { playerOvr } from '../../engine/ratings';
-import type { IntlMatch } from '../../engine/types';
+import { POSITIONS, type IntlMatch } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { Ovr, PosBadge } from '../components/Badges';
 import { Flag } from '../components/Flag';
 import { PlayerCell, PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead, Tabs } from '../components/Page';
-import { seasonLabel } from '../format';
+import { otLabel, ppgLabel, seasonLabel } from '../format';
 
 type View = 'ranking' | 'qualifiers' | 'tournaments' | 'nation';
 
@@ -44,7 +45,7 @@ function MatchLine({ m }: { m: IntlMatch }) {
         <b>
           {m.homeGoals} - {m.awayGoals}
         </b>
-        {m.pens && <div className="small muted">rig. {m.pens[0]}-{m.pens[1]}</div>}
+        {m.ot ? <div className="small muted">{otLabel(m.ot)}</div> : null}
       </td>
       <td>
         <Nation id={m.awayId} />
@@ -64,24 +65,27 @@ export function NationsPage() {
     .filter((p) => (p.caps ?? 0) > 0 || ranking.some((n) => n.squad.includes(p.id)))
     .sort((a, b) => (b.caps ?? 0) - (a.caps ?? 0));
   const quals = qualifierTables(game);
+  const tournament = nextTournamentName(season);
   const next = isWorldCupSeason(season)
-    ? `Mondiale ${season + 1} (qualificazioni in corso)`
+    ? `${tournament} ${season + 1} (qualificazioni FIBA in corso)`
     : isEuroSeason(season)
-      ? `Europeo e Copa América ${season + 1} (qualificazioni europee in corso)`
-      : 'Stagione di amichevoli';
+      ? `${tournament} ${season + 1} (qualificazioni in corso)`
+      : isOlympicSeason(season)
+        ? `${tournament} ${season + 1} · finestre di amichevoli`
+        : 'Stagione di amichevoli';
   const nationState = game.intl.nations[nation];
   const squad = (nationState?.squad.length ? nationState.squad.map((id) => game.players[id]).filter(Boolean) : callUp(game, nation)).sort(
-    (a, b) => ['POR', 'DIF', 'CEN', 'ATT'].indexOf(a.role) - ['POR', 'DIF', 'CEN', 'ATT'].indexOf(b.role) || playerOvr(b) - playerOvr(a),
+    (a, b) => POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position) || playerOvr(b) - playerOvr(a),
   );
   const nationMatches = game.intl.matches.filter((m) => m.homeId === nation || m.awayId === nation).slice(-12).reverse();
 
   return (
     <>
-      <PageHead eyebrow={`Nazionali · ${seasonLabel(season)}`} title="Calcio internazionale">
-        <span className="chip" style={{ whiteSpace: 'normal', maxWidth: '100%' }}>{next}{isAfricaCupSeason(season) ? " · Coppa d'Africa a gennaio" : ''}</span>
+      <PageHead eyebrow={`Nazionali · ${seasonLabel(season)}`} title="Basket internazionale">
+        <span className="chip" style={{ whiteSpace: 'normal', maxWidth: '100%' }}>{next}</span>
       </PageHead>
       <p className="muted small" style={{ marginBottom: 12 }}>
-        Le nazionali sono gestite dal computer. Nelle soste i migliori giocatori vengono convocati: tornano più stanchi e possono infortunarsi. La Coppa d'Africa ferma i giocatori africani per alcune giornate; chi gioca un torneo estivo inizia la stagione meno brillante.
+        Le nazionali sono gestite dal computer. Nelle finestre FIBA i migliori giocatori vengono convocati (12 per squadra): tornano più stanchi e possono infortunarsi. Chi gioca un torneo estivo (EuroBasket, Mondiale, Olimpiadi) inizia la stagione meno brillante.
       </p>
       <Tabs
         value={view}
@@ -104,7 +108,7 @@ export function NationsPage() {
                     <th>Nazionale</th>
                     <th>Conf.</th>
                     <th className="num">Punti</th>
-                    <th className="num" title="Media dei migliori 11">Forza</th>
+                    <th className="num" title="Media pesata dei migliori 8">Forza</th>
                     <th className="num">Titoli</th>
                   </tr>
                 </thead>
@@ -144,7 +148,7 @@ export function NationsPage() {
                             <Flag regionId={p.regionId} size={16} />
                           </td>
                           <td className="num small">{p.caps ?? 0} pres.</td>
-                          <td className="num small">{p.intlGoals ?? 0} gol</td>
+                          <td className="num small">{p.intlGoals ?? 0} punti</td>
                         </tr>
                       ))}
                     </tbody>
@@ -173,14 +177,16 @@ export function NationsPage() {
         ) : (
           <div className="grid grid-3">
             {quals.map((q) => (
-              <Card key={q.group} title={`${INTL_COMPS[q.compId].name} · ${q.group === 'SA' ? 'Sudamerica' : q.group === 'AF' ? 'Africa' : `Gruppo ${q.group}`}`} flush>
+              <Card key={q.group} title={`${INTL_COMPS[q.compId].name} · ${q.group === 'AM' ? 'Americhe' : q.group === 'AF' ? 'Africa' : `Gruppo ${q.group}`}`} flush>
                 <div className="table-wrap">
                   <table className="compact">
                     <thead>
                       <tr>
                         <th>Squadra</th>
-                        <th className="num">G</th>
-                        <th className="num">DR</th>
+                        <th className="num" title="Partite giocate">G</th>
+                        <th className="num" title="Vinte">V</th>
+                        <th className="num" title="Perse">P</th>
+                        <th className="num" title="Differenza punti">+/-</th>
                         <th className="num">Pt</th>
                       </tr>
                     </thead>
@@ -191,6 +197,8 @@ export function NationsPage() {
                             <Nation id={r.nationId} size={16} />
                           </td>
                           <td className="num">{r.played}</td>
+                          <td className="num">{r.won}</td>
+                          <td className="num">{r.lost}</td>
                           <td className="num">{r.goalsFor - r.goalsAgainst}</td>
                           <td className="num">
                             <b>{r.points}</b>
@@ -208,7 +216,7 @@ export function NationsPage() {
         <Card title="Tornei per nazionali" flush>
           {game.intl.tournaments.length === 0 ? (
             <p className="muted small" style={{ padding: 16 }}>
-              Il primo torneo si giocherà nell'estate del {isEuroSeason(season) || isWorldCupSeason(season) ? season + 1 : season + 2}.
+              Il primo torneo si giocherà nell'estate del {tournament ? season + 1 : season + 2}.
             </p>
           ) : (
             <div className="table-wrap">
@@ -220,7 +228,7 @@ export function NationsPage() {
                     <th>Vincitrice</th>
                     <th>Finalista</th>
                     <th>Ospitante</th>
-                    <th>Capocannoniere</th>
+                    <th>Miglior marcatore</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -240,7 +248,7 @@ export function NationsPage() {
                       <td>
                         {t.topScorer && game.players[t.topScorer.playerId] ? (
                           <>
-                            <PlayerLink player={game.players[t.topScorer.playerId]} /> ({t.topScorer.goals})
+                            <PlayerLink player={game.players[t.topScorer.playerId]} /> ({ppgLabel(t.topScorer.goals, t.topScorer.games)})
                           </>
                         ) : (
                           '—'

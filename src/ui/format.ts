@@ -1,48 +1,48 @@
 import { REGION_BY_ID } from '../engine/generator/regions';
 import type { AttributeKey, MatchEvent, Player, Role } from '../engine/types';
 
-export const ROLE_LABEL: Record<Role, string> = { POR: 'Portiere', DIF: 'Difensore', CEN: 'Centrocampista', ATT: 'Attaccante' };
+export const ROLE_LABEL: Record<Role, string> = { G: 'Esterno', F: 'Ala', C: 'Centro' };
 
 export const ATTRIBUTE_LABEL: Record<AttributeKey, string> = {
-  pace: 'Velocità',
+  speed: 'Velocità',
+  athleticism: 'Atletismo',
   stamina: 'Resistenza',
   strength: 'Forza',
-  finishing: 'Finalizzazione',
-  longShots: 'Tiro da fuori',
-  heading: 'Colpo di testa',
+  finishing: 'Conclusione al ferro',
+  post: 'Gioco in post',
+  midRange: 'Tiro dalla media',
+  threePoint: 'Tiro da tre',
+  freeThrow: 'Tiri liberi',
+  ballHandling: 'Palleggio',
   passing: 'Passaggio',
-  vision: 'Visione di gioco',
-  crossing: 'Cross',
-  dribbling: 'Dribbling',
-  ballControl: 'Controllo di palla',
-  tackling: 'Contrasto',
-  marking: 'Marcatura',
-  positioning: 'Posizione',
+  perimeterDef: 'Difesa sul perimetro',
+  interiorDef: 'Difesa in area',
+  steal: 'Recuperi',
+  block: 'Stoppate',
+  rebounding: 'Rimbalzi',
+  iq: 'Intelligenza cestistica',
   composure: 'Freddezza',
-  diving: 'Tuffo',
-  handling: 'Presa',
-  reflexes: 'Riflessi',
 };
 
 export const ATTRIBUTE_SHORT: Record<AttributeKey, string> = {
-  pace: 'VEL',
+  speed: 'VEL',
+  athleticism: 'ATL',
   stamina: 'RES',
   strength: 'FOR',
-  finishing: 'FIN',
-  longShots: 'TDF',
-  heading: 'TES',
+  finishing: 'FER',
+  post: 'PST',
+  midRange: 'MED',
+  threePoint: 'TRE',
+  freeThrow: 'TL',
+  ballHandling: 'PAL',
   passing: 'PAS',
-  vision: 'VIS',
-  crossing: 'CRO',
-  dribbling: 'DRI',
-  ballControl: 'CON',
-  tackling: 'CTR',
-  marking: 'MAR',
-  positioning: 'POS',
+  perimeterDef: 'DPE',
+  interiorDef: 'DIN',
+  steal: 'REC',
+  block: 'STO',
+  rebounding: 'RIM',
+  iq: 'QI',
   composure: 'FRE',
-  diving: 'TUF',
-  handling: 'PRE',
-  reflexes: 'RIF',
 };
 
 export function money(x: number): string {
@@ -69,8 +69,39 @@ export function regionCode(id: string): string {
   return REGION_BY_ID[id]?.code ?? id;
 }
 
-export function minuteLabel(e: Pick<MatchEvent, 'minute' | 'added'>): string {
-  return e.added ? `${e.minute}+${e.added}'` : `${e.minute}'`;
+/** Game clock of an event: "Q2 04:31" (time left in the period), "OT1 01:12". */
+export function minuteLabel(e: Pick<MatchEvent, 'time' | 'period'>): string {
+  const start = e.period <= 4 ? (e.period - 1) * 600 : 2400 + (e.period - 5) * 300;
+  const len = e.period <= 4 ? 600 : 300;
+  const left = Math.max(0, start + len - e.time);
+  const mm = String(Math.floor(left / 60)).padStart(2, '0');
+  const ss = String(Math.round(left % 60)).padStart(2, '0');
+  return `${periodLabel(e.period)} ${mm}:${ss}`;
+}
+
+/** "Q1"... "Q4", then "OT1", "OT2"... */
+export function periodLabel(period: number): string {
+  return period <= 4 ? `Q${period}` : `OT${period - 4}`;
+}
+
+/** "84-79", with "d.t.s." after overtime. */
+export function scoreLabel(r: { homeScore: number; awayScore: number; ot?: number }): string {
+  return `${r.homeScore} - ${r.awayScore}`;
+}
+
+/** Overtime note: "d.t.s." or "2 t.s.". */
+export function otLabel(ot: number | undefined): string {
+  return !ot ? '' : ot === 1 ? 'd.t.s.' : `${ot} t.s.`;
+}
+
+/** Height in metres, "2,05 m". */
+export function heightLabel(cm: number | undefined): string {
+  return cm ? `${(cm / 100).toFixed(2).replace('.', ',')} m` : '—';
+}
+
+/** One decimal with a comma. */
+export function dec(x: number, digits = 1): string {
+  return x.toFixed(digits).replace('.', ',');
 }
 
 export function textRatingClass(x: number): string {
@@ -79,11 +110,11 @@ export function textRatingClass(x: number): string {
 
 export const FOCUS_LABEL: Record<string, string> = {
   bilanciato: 'Bilanciato',
-  tecnica: 'Tecnica',
+  regia: 'Regia',
   tiro: 'Tiro',
   difesa: 'Difesa',
   fisico: 'Fisico',
-  portiere: 'Portiere',
+  lunghi: 'Lunghi (post e rimbalzi)',
 };
 
 export function seasonLabel(s: number): string {
@@ -106,4 +137,9 @@ export function ratingClass(x: number): string {
 /** "Direttore sportivo Rossi", or just the title when no real name was chosen. */
 export function directorLabel(name: string): string {
   return ['Allenatore', 'Direttore sportivo', ''].includes(name.trim()) ? 'Direttore sportivo' : `Direttore sportivo ${name}`;
+}
+
+/** "18,4 pt/partita" from total points and games played. */
+export function ppgLabel(points: number, games: number | undefined): string {
+  return `${dec(games ? points / games : points)} pt/partita`;
 }

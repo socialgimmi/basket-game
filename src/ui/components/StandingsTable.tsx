@@ -18,8 +18,9 @@ interface Props {
 
 const ZONE_LABEL: Record<Exclude<Zone, null>, string> = {
   promotion: 'Promozione diretta',
-  playoff: 'Playoff / spareggio',
-  playout: 'Playout / spareggio salvezza',
+  playoff: 'Playoff',
+  playin: 'Play-in',
+  playout: 'Playout',
   relegation: 'Retrocessione',
 };
 
@@ -36,17 +37,16 @@ export function StandingsTable({ game, table, only, compact, competitionId, zone
             <th className="num">#</th>
             <th>Squadra</th>
             <th className="num" title="Giocate">G</th>
+            <th className="num" title="Vinte">V</th>
+            <th className="num" title="Perse">P</th>
             {!compact && (
               <>
-                <th className="num" title="Vinte">V</th>
-                <th className="num" title="Pareggiate">N</th>
-                <th className="num" title="Perse">P</th>
-                <th className="num" title="Gol fatti">GF</th>
-                <th className="num" title="Gol subiti">GS</th>
+                <th className="num" title="Punti fatti">PF</th>
+                <th className="num" title="Punti subiti">PS</th>
               </>
             )}
-            <th className="num" title="Differenza reti">DR</th>
-            <th className="num" title="Punti">Pt</th>
+            <th className="num" title="Differenza punti">+/-</th>
+            <th className="num" title="Punti in classifica (2 per vittoria)">Pt</th>
             {!compact && <th>Forma</th>}
           </tr>
         </thead>
@@ -67,18 +67,17 @@ export function StandingsTable({ game, table, only, compact, competitionId, zone
                 <TeamLink team={game.teams[r.teamId]} size={compact ? 18 : 22} />
               </td>
               <td className="num">{r.played}</td>
+              <td className="num">{r.won}</td>
+              <td className="num">{r.lost}</td>
               {!compact && (
                 <>
-                  <td className="num">{r.won}</td>
-                  <td className="num">{r.drawn}</td>
-                  <td className="num">{r.lost}</td>
-                  <td className="num">{r.goalsFor}</td>
-                  <td className="num">{r.goalsAgainst}</td>
+                  <td className="num">{r.pointsFor}</td>
+                  <td className="num">{r.pointsAgainst}</td>
                 </>
               )}
               <td className="num">
-                {r.goalsFor - r.goalsAgainst > 0 ? '+' : ''}
-                {r.goalsFor - r.goalsAgainst}
+                {r.pointsFor - r.pointsAgainst > 0 ? '+' : ''}
+                {r.pointsFor - r.pointsAgainst}
               </td>
               <td className="num">
                 <b style={{ fontSize: 15 }}>{r.points}</b>

@@ -1,6 +1,8 @@
 import { cupRoundName, cupRounds, isCupComp } from '../../engine/cup/cup';
 import { EURO_BY_ID, isEuroComp, STAGE_LABEL } from '../../engine/europe/europe';
+import { isPlayoffComp, playoffRoundName } from '../../engine/league/playoffs';
 import type { Fixture, GameState } from '../../engine/types';
+import { otLabel } from '../format';
 import { href } from '../router';
 import { TeamLink } from './Links';
 
@@ -15,11 +17,15 @@ export function FixtureRow({ game, fixture, showRound }: { game: GameState; fixt
         <td className="num muted">
           {isEuroComp(fixture.competitionId) ? (
             <span className="badge" style={{ background: EURO_BY_ID[fixture.competitionId].color, color: '#fff' }} title={`${EURO_BY_ID[fixture.competitionId].name} · ${STAGE_LABEL[fixture.stage ?? 'lp']}`}>
-              {EURO_BY_ID[fixture.competitionId].short} {fixture.stage === 'lp' ? `G${fixture.round}` : `${STAGE_LABEL[fixture.stage ?? 'lp']}${fixture.leg ? ` ${fixture.leg === 1 ? 'and.' : 'rit.'}` : ''}`}
+              {EURO_BY_ID[fixture.competitionId].short} {fixture.stage === 'lp' ? `G${fixture.round}` : `${fixture.stage === 'f' && fixture.tie === 1 ? '3º posto' : STAGE_LABEL[fixture.stage ?? 'lp']}${fixture.leg && fixture.leg > 1 ? ` g${fixture.leg}` : ''}`}
             </span>
           ) : isCupComp(fixture.competitionId) ? (
             <span className="badge cup-badge" title={cupLabel(game, fixture)}>
               {cupLabel(game, fixture)}
+            </span>
+          ) : isPlayoffComp(fixture.competitionId) ? (
+            <span className="badge cup-badge" title="Playoff">
+              {playoffRoundName(fixture.cupRound ?? 1)} g{fixture.leg ?? 1}
             </span>
           ) : (
             `G${fixture.round}`
@@ -34,16 +40,12 @@ export function FixtureRow({ game, fixture, showRound }: { game: GameState; fixt
       <td className="center" style={{ width: 90 }}>
         {r ? (
           <a href={href(`/partita/${fixture.id}`)} style={{ fontFamily: 'var(--display)', fontSize: 18, fontWeight: 700, color: 'var(--fg)' }}>
-            {r.homeGoals} - {r.awayGoals}
+            {r.homeScore} - {r.awayScore}
           </a>
         ) : (
           <span className="muted">vs</span>
         )}
-        {r && fixture.shootout && (
-          <div className="small muted">
-            rig. {fixture.shootout[0]}-{fixture.shootout[1]}
-          </div>
-        )}
+        {r?.ot ? <div className="small muted">{otLabel(r.ot)}</div> : null}
       </td>
       <td style={{ width: '44%' }}>
         <TeamLink team={game.teams[fixture.awayId]} />
@@ -57,5 +59,18 @@ export function cupLabel(game: GameState, f: Fixture): string {
   const comp = game.competitions.find((c) => c.id === f.competitionId && c.season === f.season);
   if (!comp) return 'Coppa';
   const round = cupRoundName(cupRounds(comp), f.cupRound ?? 0);
-  return `${comp.name} · ${round}${f.leg ? ` ${f.leg === 1 ? 'and.' : 'rit.'}` : ''}`;
+  return `${comp.name} · ${round}`;
+}
+
+/** Long label of any fixture: competition, round or stage, game of the series. */
+export function fixtureLabel(game: GameState, f: Fixture): string {
+  if (isEuroComp(f.competitionId)) {
+    const c = EURO_BY_ID[f.competitionId];
+    if (!f.stage || f.stage === 'lp') return `${c.name} · giornata ${f.round}`;
+    const stage = f.stage === 'f' && f.tie === 1 ? 'Finale 3º posto' : STAGE_LABEL[f.stage];
+    return `${c.name} · ${stage}${f.leg ? ` · gara ${f.leg}` : ''}`;
+  }
+  if (isCupComp(f.competitionId)) return cupLabel(game, f);
+  if (isPlayoffComp(f.competitionId)) return `Playoff · ${playoffRoundName(f.cupRound ?? 1)} · gara ${f.leg ?? 1}`;
+  return `Giornata ${f.round}`;
 }

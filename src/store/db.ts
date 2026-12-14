@@ -15,17 +15,17 @@ export interface SaveSummary {
   revision?: number;
 }
 
-interface CalcioDB extends DBSchema {
+interface BasketDB extends DBSchema {
   games: { key: string; value: GameState };
   index: { key: string; value: SaveSummary };
 }
 
 const DB_NAME = 'basket-gm';
 const DB_VERSION = 1;
-let dbPromise: Promise<IDBPDatabase<CalcioDB>> | null = null;
+let dbPromise: Promise<IDBPDatabase<BasketDB>> | null = null;
 
-function db(): Promise<IDBPDatabase<CalcioDB>> {
-  dbPromise ??= openDB<CalcioDB>(DB_NAME, DB_VERSION, {
+function db(): Promise<IDBPDatabase<BasketDB>> {
+  dbPromise ??= openDB<BasketDB>(DB_NAME, DB_VERSION, {
     upgrade(database) {
       database.createObjectStore('games');
       database.createObjectStore('index');

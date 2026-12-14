@@ -1,48 +1,57 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { EUROPE } from '../../engine/config';
-import { EURO_BY_ID, EURO_COMPS, euroFixtures, euroTies, leaguePhaseTable, STAGE_LABEL, teamEuroComp } from '../../engine/europe/europe';
-import { topScorers } from '../../engine/league/stats';
-import type { EuroStage, PlayoffRecord } from '../../engine/types';
+import { EURO_BY_ID, EURO_COMPS, EURO_FORMATS, euroFixtures, euroTies, groupTables, leaguePhaseTable, STAGE_LABEL, teamEuroComp } from '../../engine/europe/europe';
+import type { Zone } from '../../engine/leagues/leagues';
+import { perGame, topScorers } from '../../engine/league/stats';
+import type { Fixture, PlayoffRecord } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { Bracket } from '../components/Bracket';
 import { FixtureRow } from '../components/FixtureRow';
 import { PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead, Tabs } from '../components/Page';
 import { StandingsTable } from '../components/StandingsTable';
-import { money, seasonLabel } from '../format';
+import { dec, money, ppgLabel, seasonLabel } from '../format';
 
-const ROUND_LABEL = (r: number): string => {
-  if (r <= 8) return `Fase campionato · giornata ${r}`;
-  const stages: [number, EuroStage][] = [
-    [9, 'po'],
-    [11, 'r16'],
-    [13, 'qf'],
-    [15, 'sf'],
-  ];
-  for (const [first, st] of stages) if (r === first || r === first + 1) return `${STAGE_LABEL[st]} · ${r === first ? 'andata' : 'ritorno'}`;
-  return STAGE_LABEL.f;
+/** Label of a day of games: regular-season round or knockout game. */
+function dayLabel(fs: Fixture[], groups: boolean): string {
+  const f = fs[0];
+  if (!f.stage || f.stage === 'lp') return `${groups ? 'Fase a gironi' : 'Stagione regolare'} · giornata ${f.round}`;
+  const stages = [...new Set(fs.map((x) => (x.stage === 'f' && x.tie === 1 ? 'Finale 3º posto' : STAGE_LABEL[x.stage!])))].join(' e ');
+  const legs = [...new Set(fs.map((x) => x.leg ?? 1))];
+  return `${stages}${legs.length === 1 && EURO_FORMATS[f.competitionId].ko.find((k) => k.stage === f.stage)?.bestOf !== 1 ? ` · gara ${legs[0]}` : ''}`;
+}
+
+/** Table zones: places to the knockout rounds, play-in, eliminated. */
+function zonesFor(comp: string) {
+  const fmt = EURO_FORMATS[comp];
+  return (pos: number): Zone => (pos <= fmt.qualifiers ? 'promotion' : fmt.playIn && pos <= fmt.qualifiers + 4 ? 'playin' : 'relegation');
+}
+const FORMAT_TEXT: Record<string, string> = {
+  el: '18 squadre in un girone unico all’italiana, andata e ritorno (34 giornate). 1ª-6ª ai playoff, 7ª-10ª al play-in, poi quarti al meglio delle 5 gare e Final Four in campo neutro.',
+  ec: '20 squadre in due gironi da 10, andata e ritorno. Le prime 8 di ogni girone agli ottavi (gara secca), poi quarti e semifinali in gara secca e finale al meglio delle 3.',
+  bcl: '32 squadre in 8 gironi da 4, andata e ritorno. Le prime 2 agli ottavi (al meglio delle 3), quarti al meglio delle 3 e Final Four in campo neutro.',
 };
-
-const zones = (pos: number) => (pos <= 8 ? 'promotion' : pos <= 24 ? 'playoff' : 'relegation') as 'promotion' | 'playoff' | 'relegation';
-const zoneLabels = { promotion: 'Agli ottavi di finale', playoff: 'Agli spareggi', relegation: 'Eliminata' };
+const zoneLabels = { promotion: 'Qualificata ai playoff', playin: 'Al play-in', relegation: 'Eliminata' };
+const GROUP_NAME = (g: number) => `Girone ${String.fromCharCode(65 + g)}`;
 
 export function EuropePage() {
   const game = useGame();
   const season = game.meta.season;
   const userComp = teamEuroComp(game, game.meta.userTeamId);
-  const [comp, setComp] = useState<string>(() => userComp ?? 'ucl');
+  const [comp, setComp] = useState<string>(() => userComp ?? 'el');
   const pastSeasons = [...new Set(game.europe.filter((e) => e.compId === comp).map((e) => e.season))].sort((a, b) => b - a);
   const running = game.competitions.some((c) => c.season === season && c.id === comp);
   const [viewSeason, setViewSeason] = useState<number | null>(null);
   const shownSeason = viewSeason ?? (running ? season : (pastSeasons[0] ?? season));
   const live = shownSeason === season && running;
   const archive = game.europe.find((e) => e.compId === comp && e.season === shownSeason);
-  const table = live ? leaguePhaseTable(game, comp) : (archive?.table ?? []);
+  const groups = live ? groupTables(game, comp) : (archive?.groups ?? []);
+  const table = groups.length ? [] : live ? leaguePhaseTable(game, comp) : (archive?.table ?? []);
   const ties = live ? euroTies(game, comp) : (archive?.ties ?? []);
   const fixtures = live ? euroFixtures(game, comp) : [];
-  const rounds = [...new Set(fixtures.map((f) => f.round))].sort((a, b) => a - b);
-  const nextR = fixtures.filter((f) => !f.result).reduce((m, f) => Math.min(m, f.round), 99);
+  const rounds = [...new Set(fixtures.map((f) => f.day))].sort((a, b) => a - b);
+  const nextR = fixtures.filter((f) => !f.result).reduce((m, f) => Math.min(m, f.day), 999);
   const [round, setRound] = useState<number | null>(null);
   const shownRound = round ?? (rounds.includes(nextR) ? nextR : (rounds.at(-1) ?? 1));
   const def = EURO_BY_ID[comp];
@@ -89,12 +98,19 @@ export function EuropePage() {
         </div>
       ) : (
         <div className="grid grid-2">
-          <Card title="Fase campionato" flush>
-            <p className="small muted" style={{ padding: '0 16px' }}>
-              36 squadre, 8 partite contro avversari diversi. 1ª-8ª agli ottavi, 9ª-24ª agli spareggi, 25ª-36ª eliminate.
-            </p>
-            <StandingsTable game={game} table={table} zones={zones} zoneLabels={zoneLabels} />
-          </Card>
+          <div className="stack">
+            <Card title={groups.length ? 'Fase a gironi' : 'Stagione regolare'} flush>
+              <p className="small muted" style={{ padding: '0 16px' }}>
+                {FORMAT_TEXT[comp]}
+              </p>
+              {table.length > 0 && <StandingsTable game={game} table={table} zones={zonesFor(comp)} zoneLabels={zoneLabels} />}
+            </Card>
+            {groups.map((g, i) => (
+              <Card key={i} title={GROUP_NAME(i)} flush>
+                <StandingsTable game={game} table={g} zones={zonesFor(comp)} zoneLabels={zoneLabels} compact={groups.length > 2} />
+              </Card>
+            ))}
+          </div>
           <div className="stack">
             {archive && (
               <Card title="Vincitrice">
@@ -105,13 +121,13 @@ export function EuropePage() {
                 </div>
                 {archive.topScorer && game.players[archive.topScorer.playerId] && (
                   <p className="small" style={{ marginTop: 8 }}>
-                    Capocannoniere: <PlayerLink player={game.players[archive.topScorer.playerId]} /> ({archive.topScorer.goals} gol)
+                    Miglior marcatore: <PlayerLink player={game.players[archive.topScorer.playerId]} /> ({ppgLabel(archive.topScorer.goals, archive.topScorer.games)})
                   </p>
                 )}
               </Card>
             )}
-            <Card title="Fase a eliminazione diretta">
-              {ties.length === 0 ? <p className="muted small">Gli spareggi inizieranno al termine della fase campionato.</p> : <Bracket game={game} record={record} />}
+            <Card title="Playoff e Final Four">
+              {ties.length === 0 ? <p className="muted small">La fase a eliminazione diretta inizierà al termine della {groups.length ? 'fase a gironi' : 'stagione regolare'}.</p> : <Bracket game={game} record={record} />}
             </Card>
             {live && fixtures.length > 0 && (
               <Card
@@ -125,7 +141,7 @@ export function EuropePage() {
                     <select value={shownRound} onChange={(e) => setRound(Number(e.target.value))} aria-label="Turno">
                       {rounds.map((r) => (
                         <option key={r} value={r}>
-                          {ROUND_LABEL(r)}
+                          {dayLabel(fixtures.filter((f) => f.day === r), groups.length > 0)}
                         </option>
                       ))}
                     </select>
@@ -139,7 +155,7 @@ export function EuropePage() {
                   <table data-testid="euro-fixtures">
                     <tbody>
                       {fixtures
-                        .filter((f) => f.round === shownRound)
+                        .filter((f) => f.day === shownRound)
                         .map((f) => (
                           <FixtureRow key={f.id} game={game} fixture={f} />
                         ))}
@@ -149,7 +165,7 @@ export function EuropePage() {
               </Card>
             )}
             {scorers.length > 0 && (
-              <Card title="Marcatori" flush>
+              <Card title="Marcatori (punti a partita)" flush>
                 <div className="table-wrap">
                   <table className="compact">
                     <tbody>
@@ -162,7 +178,7 @@ export function EuropePage() {
                             <TeamLink team={game.teams[r.teamId]} size={16} />
                           </td>
                           <td className="num">
-                            <b>{r.totals.goals}</b>
+                            <b>{dec(perGame(r.totals.points, r.totals.appearances))}</b>
                           </td>
                         </tr>
                       ))}
@@ -171,17 +187,15 @@ export function EuropePage() {
                 </div>
               </Card>
             )}
-            <Card title="Premi UEFA (per club)">
+            <Card title="Premi (per club)">
               <dl className="kv">
                 <dt>Partecipazione</dt>
                 <dd>{money(prizes.start)}</dd>
-                <dt>Vittoria / pareggio (fase campionato)</dt>
+                <dt>Vittoria (stagione regolare / gironi)</dt>
+                <dd>{money(prizes.win)}</dd>
+                <dt>{EURO_FORMATS[comp].playIn ? 'Play-in · Quarti' : 'Ottavi · Quarti'}</dt>
                 <dd>
-                  {money(prizes.win)} / {money(prizes.draw)}
-                </dd>
-                <dt>Spareggi · Ottavi · Quarti</dt>
-                <dd>
-                  {money(prizes.po)} · {money(prizes.r16)} · {money(prizes.qf)}
+                  {EURO_FORMATS[comp].playIn ? money(prizes.pi) : money(prizes.r16)} · {money(prizes.qf)}
                 </dd>
                 <dt>Semifinale · Finale · Vittoria</dt>
                 <dd>
@@ -191,7 +205,7 @@ export function EuropePage() {
                 <dd>{money(prizes.rankPool)}</dd>
               </dl>
               <p className="small muted" style={{ marginTop: 8 }}>
-                Le partite europee in casa portano incassi extra (biglietti a prezzo maggiorato, abbonamenti esclusi).
+                Le partite europee in casa portano incassi extra (biglietti a prezzo maggiorato, abbonamenti esclusi). Semifinali e finale della Final Four si giocano in campo neutro.
               </p>
             </Card>
           </div>
@@ -207,7 +221,7 @@ export function EuropePage() {
                   <th>Stagione</th>
                   <th>Vincitrice</th>
                   <th>Finalista</th>
-                  <th>Capocannoniere</th>
+                  <th>Miglior marcatore</th>
                 </tr>
               </thead>
               <tbody>
@@ -223,7 +237,7 @@ export function EuropePage() {
                     <td>
                       {e.topScorer && game.players[e.topScorer.playerId] ? (
                         <>
-                          <PlayerLink player={game.players[e.topScorer.playerId]} /> ({e.topScorer.goals})
+                          <PlayerLink player={game.players[e.topScorer.playerId]} /> ({ppgLabel(e.topScorer.goals, e.topScorer.games)})
                         </>
                       ) : (
                         '—'

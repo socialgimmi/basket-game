@@ -70,10 +70,10 @@ export function CoachAttributes({ coach }: { coach: Coach }) {
 
 /** What each attribute does, for tooltips and help text. */
 export const COACH_ATTRIBUTE_HELP: Record<string, string> = {
-  tactics: 'Rende più forti attacco, centrocampo e difesa in partita',
+  tactics: 'Rende più forti attacco, difesa e rimbalzi in partita',
   motivation: 'Spinge la squadra a dare di più in ogni partita',
   fitness: 'Recupero più rapido tra le partite e meno infortuni',
   youth: 'I giovani (fino a 23 anni) crescono più in fretta',
-  discipline: 'Meno ammonizioni ed espulsioni',
-  adaptability: 'Adatta modulo e stile alle caratteristiche della rosa invece di imporre i suoi',
+  discipline: 'Meno falli tecnici ed espulsioni',
+  adaptability: 'Adatta quintetto e stile alle caratteristiche della rosa invece di imporre i suoi',
 };

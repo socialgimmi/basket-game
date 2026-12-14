@@ -167,8 +167,8 @@ export const ECONOMY = {
   valuePotentialPerPoint: 0.06,
   minValue: 5_000,
   /** Yearly salary of a 60-OVR player. */
-  salaryAt60: 60_000,
-  salaryGrowthPerPoint: 0.15,
+  salaryAt60: 150_000,
+  salaryGrowthPerPoint: 0.12,
   minSalary: 25_000,
   /** Older players ask for a bit more relative to their level. */
   salaryVeteranBonus: 0.12,
@@ -622,7 +622,7 @@ export const FINANCE = {
   merchLevelBonus: 0.3,
   /** Owner's contribution = ownerBase + ownerPerSize × size (× league economy). */
   ownerBase: 250_000,
-  ownerPerSize: 11_000_000,
+  ownerPerSize: 5_000_000,
 
   // --- Costs (per season) ----------------------------------------------------
   /** Arena rent and upkeep per seat. */

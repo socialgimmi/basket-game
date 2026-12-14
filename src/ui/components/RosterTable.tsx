@@ -1,16 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { matchesPosition, PositionFilter, positionOrder, type PositionFilterValue } from './PositionFilter';
-import { playerSeasonTotals } from '../../engine/league/stats';
+import { pct, playerSeasonTotals } from '../../engine/league/stats';
 import { ageOf, playerOvr } from '../../engine/ratings';
 import { ATTRIBUTE_KEYS, type AttributeKey, type GameState, type Player } from '../../engine/types';
 import { scoutedPotential } from '../../engine/youth/academy';
-import { ATTRIBUTE_LABEL, ATTRIBUTE_SHORT, money, ratingClass, seasonLabel, textRatingClass } from '../format';
+import { ATTRIBUTE_LABEL, ATTRIBUTE_SHORT, dec, money, ratingClass, seasonLabel, textRatingClass } from '../format';
 import { FitnessBar, Ovr, PosBadge, StatusBadges } from './Badges';
 import { PlayerCell } from './Links';
 import { SortableTable, type Column } from './SortableTable';
 
-const OUTFIELD_ATTRS = ATTRIBUTE_KEYS.filter((k) => k !== 'diving' && k !== 'handling' && k !== 'reflexes');
-const GK_ATTRS: AttributeKey[] = ['diving', 'handling', 'reflexes', 'positioning', 'passing', 'composure', 'strength'];
+const ALL_ATTRS: readonly AttributeKey[] = ATTRIBUTE_KEYS;
 
 export function PotentialCell({ game, p }: { game: GameState; p: Player }) {
   const pot = scoutedPotential(game, p);
@@ -49,7 +48,7 @@ export function RosterTable({ game, players, actions, testId = 'roster' }: Props
       { key: 'status', label: 'Stato', render: (p) => <span className="row">{<StatusBadges p={p} season={season} />}</span> },
     ];
   } else if (view === 'attributi') {
-    middle = (role === 'POR' ? GK_ATTRS : OUTFIELD_ATTRS).map((k) => ({
+    middle = ALL_ATTRS.map((k) => ({
       key: k,
       label: ATTRIBUTE_SHORT[k],
       title: ATTRIBUTE_LABEL[k],
@@ -59,13 +58,16 @@ export function RosterTable({ game, players, actions, testId = 'roster' }: Props
     }));
   } else if (view === 'statistiche') {
     const t = (p: Player) => playerSeasonTotals(p, season);
+    const pg = (x: number, p: Player) => (t(p).appearances ? x / t(p).appearances : 0);
     middle = [
       { key: 'apps', label: 'PG', title: 'Presenze', numeric: true, sort: (p) => t(p).appearances, render: (p) => t(p).appearances },
-      { key: 'min', label: 'Min', numeric: true, sort: (p) => t(p).minutes, render: (p) => t(p).minutes },
-      { key: 'goals', label: 'Gol', numeric: true, sort: (p) => t(p).goals, render: (p) => t(p).goals },
-      { key: 'assists', label: 'Assist', numeric: true, sort: (p) => t(p).assists, render: (p) => t(p).assists },
-      { key: 'yc', label: 'Amm.', numeric: true, sort: (p) => t(p).yellowCards, render: (p) => t(p).yellowCards },
-      { key: 'rating', label: 'Voto', title: 'Voto medio', numeric: true, sort: (p) => t(p).avgRating, render: (p) => (t(p).appearances ? <b className={ratingClass(t(p).avgRating * 10).replace('r-', 't-')}>{t(p).avgRating.toFixed(2)}</b> : '–') },
+      { key: 'min', label: 'Min', title: 'Minuti a partita', numeric: true, sort: (p) => pg(t(p).minutes, p), render: (p) => dec(pg(t(p).minutes, p)) },
+      { key: 'pts', label: 'Pt', title: 'Punti a partita', numeric: true, sort: (p) => pg(t(p).points, p), render: (p) => <b>{dec(pg(t(p).points, p))}</b> },
+      { key: 'reb', label: 'Rim', title: 'Rimbalzi a partita', numeric: true, sort: (p) => pg(t(p).oreb + t(p).dreb, p), render: (p) => dec(pg(t(p).oreb + t(p).dreb, p)) },
+      { key: 'ast', label: 'Ass', title: 'Assist a partita', numeric: true, sort: (p) => pg(t(p).assists, p), render: (p) => dec(pg(t(p).assists, p)) },
+      { key: 'fg', label: 'T2+T3%', title: 'Percentuale al tiro dal campo', numeric: true, sort: (p) => pct(t(p).fgm, t(p).fga), render: (p) => (t(p).fga ? dec(pct(t(p).fgm, t(p).fga)) : '–') },
+      { key: 'tp', label: '3P%', title: 'Percentuale da tre', numeric: true, sort: (p) => pct(t(p).tpm, t(p).tpa), render: (p) => (t(p).tpa ? dec(pct(t(p).tpm, t(p).tpa)) : '–') },
+      { key: 'rating', label: 'Val', title: 'Valutazione media (PIR)', numeric: true, sort: (p) => t(p).avgRating, render: (p) => (t(p).appearances ? <b className={ratingClass(50 + t(p).avgRating * 2).replace('r-', 't-')}>{dec(t(p).avgRating)}</b> : '–') },
     ];
   } else {
     middle = [

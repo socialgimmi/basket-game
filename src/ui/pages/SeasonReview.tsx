@@ -8,7 +8,7 @@ import { Crest } from '../components/Crest';
 import { Flag } from '../components/Flag';
 import { PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead, Stat } from '../components/Page';
-import { money, seasonLabel } from '../format';
+import { dec, money, ppgLabel, seasonLabel } from '../format';
 import { playerOvr } from '../../engine/ratings';
 
 /** End-of-season review: the user's season and every winner. */
@@ -79,28 +79,28 @@ export function SeasonReviewPage() {
             </span>
           </div>
           <div className="stat">
-            <span className="label">Punti</span>
-            <span className="value">{u.points}</span>
+            <span className="label">Record</span>
+            <span className="value">{u.won}-{u.lost}</span>
           </div>
         </div>
       </div>
 
       <div className="grid grid-4" style={{ marginBottom: 16 }}>
-        <Stat label="Vittorie · pareggi · sconfitte" value={`${u.won} · ${u.drawn} · ${u.lost}`} />
-        <Stat label="Gol fatti · subiti" value={`${u.goalsFor} · ${u.goalsAgainst}`} />
+        <Stat label="Playoff" value={<span style={{ fontSize: 18 }}>{u.playoff ?? 'Non qualificata'}</span>} />
+        <Stat label="Punti fatti · subiti" value={`${u.pointsFor} · ${u.pointsAgainst}`} />
         <Stat label="Coppa nazionale" value={<span style={{ fontSize: 18 }}>{u.cup ?? '—'}</span>} />
         <Stat label="Europa" value={<span style={{ fontSize: 18 }}>{u.europe ?? 'Non qualificata'}</span>} />
       </div>
       <div className="grid grid-3">
         <Card title="Protagonisti">
           <dl className="kv">
-            <dt>Capocannoniere</dt>
-            <dd>{scorer ? <><PlayerLink player={scorer} /> ({u.topScorer!.goals} gol)</> : '—'}</dd>
+            <dt>Miglior marcatore</dt>
+            <dd>{scorer ? <><PlayerLink player={scorer} /> ({ppgLabel(u.topScorer!.goals, u.topScorer!.games)})</> : '—'}</dd>
             <dt>Miglior giocatore</dt>
             <dd>
               {best ? (
                 <>
-                  <PlayerLink player={best} /> (media voto {u.bestPlayer!.rating.toFixed(2).replace('.', ',')}) <Ovr value={playerOvr(best)} />
+                  <PlayerLink player={best} /> (valutazione media {dec(u.bestPlayer!.rating)}) <Ovr value={playerOvr(best)} />
                 </>
               ) : (
                 '—'
@@ -139,7 +139,7 @@ export function SeasonReviewPage() {
                   <th>Campionato</th>
                   <th>Campione</th>
                   <th>Seconda</th>
-                  <th>Capocannoniere</th>
+                  <th>Miglior marcatore</th>
                 </tr>
               </thead>
               <tbody>

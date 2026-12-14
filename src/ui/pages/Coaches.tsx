@@ -71,7 +71,7 @@ function HireModal({ coach, onClose }: { coach: Coach; onClose: () => void }) {
         </dd>
       </dl>
       <p className="muted small">
-        Come nel calcio reale: gli svincolati si possono ingaggiare in ogni momento; un allenatore sotto contratto lascia il suo club solo per uno
+        Come nella realtà: gli svincolati si possono ingaggiare in ogni momento; un allenatore sotto contratto lascia il suo club solo per uno
         più importante (a stagione in corso, molto più importante) e il suo club va indennizzato. L’allenatore esonerato riceve una buonuscita.
       </p>
       <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>

@@ -1,3 +1,4 @@
+import { FORMATION_NAME } from '../../engine/formations';
 import { useState } from 'react';
 import { href } from '../router';
 import { clubPayroll } from '../../engine/finance/finance';
@@ -60,14 +61,14 @@ export function TeamPage({ teamId }: { teamId: number }) {
                 {coach.interim ? ' (traghettatore)' : ''} ·{' '}
               </>
             )}
-            Modulo {team.tactics.formation}
-            {team.tactics.style ? ` · ${STYLE_LABEL[team.tactics.style]}` : ''} · Stadio da {team.finances.stadiumCapacity.toLocaleString('it-IT')} posti
+            {FORMATION_NAME[team.tactics.formation]}
+            {team.tactics.style ? ` · ${STYLE_LABEL[team.tactics.style]}` : ''} · Palazzetto da {team.finances.stadiumCapacity.toLocaleString('it-IT')} posti
             {row && row.form.length > 0 && <FormChips form={row.form} />}
           </div>
         </div>
         <div className="hero-stats">
           <Stat label="Posizione" value={row && row.played ? `${pos + 1}°` : '–'} delta={row ? `${row.points} pt` : undefined} />
-          <Stat label="Forza XI" value={avg} />
+          <Stat label="Forza rotazione" value={avg} />
           <Stat label="Reputazione" value={team.reputation} />
           <Stat label="Titoli" value={titles} />
         </div>
@@ -148,9 +149,9 @@ export function TeamPage({ teamId }: { teamId: number }) {
                     <th>Stagione</th>
                     <th>Campionato</th>
                     <th className="num">Pos.</th>
-                    <th className="num">Pt</th>
-                    <th className="num">GF</th>
-                    <th className="num">GS</th>
+                    <th className="num" title="Vinte-perse">V-P</th>
+                    <th className="num" title="Punti fatti">PF</th>
+                    <th className="num" title="Punti subiti">PS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -161,9 +162,9 @@ export function TeamPage({ teamId }: { teamId: number }) {
                         {competitionName(h.comp)} {h.up && <span className="badge green">Promossa</span>} {h.down && <span className="badge injury">Retrocessa</span>}
                       </td>
                       <td className="num">{h.pos}°</td>
-                      <td className="num">{h.row!.points}</td>
-                      <td className="num">{h.row!.goalsFor}</td>
-                      <td className="num">{h.row!.goalsAgainst}</td>
+                      <td className="num">{h.row!.won}-{h.row!.lost}</td>
+                      <td className="num">{h.row!.pointsFor}</td>
+                      <td className="num">{h.row!.pointsAgainst}</td>
                     </tr>
                   ))}
                 </tbody>

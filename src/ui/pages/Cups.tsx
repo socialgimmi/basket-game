@@ -4,7 +4,7 @@ import { CUP } from '../../engine/config';
 import { cupCountries, cupFixtures, cupId, cupName, cupRoundName, cupRounds, cupRun, cupTies, teamCup } from '../../engine/cup/cup';
 import { LEAGUE_BY_ID, LEAGUES } from '../../engine/leagues/leagues';
 import { leagueEcon } from '../../engine/leagues/economy';
-import { topScorers } from '../../engine/league/stats';
+import { perGame, topScorers } from '../../engine/league/stats';
 import type { PlayoffRecord } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { Bracket } from '../components/Bracket';
@@ -12,7 +12,7 @@ import { Flag } from '../components/Flag';
 import { FixtureRow } from '../components/FixtureRow';
 import { PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead } from '../components/Page';
-import { money, regionName, seasonLabel } from '../format';
+import { dec, money, ppgLabel, regionName, seasonLabel } from '../format';
 
 /** National cups: draw, rounds, results and roll of honour of each country. */
 export function CupsPage() {
@@ -84,8 +84,8 @@ export function CupsPage() {
       {!live && !archive ? (
         <div className="card empty">
           {game.meta.phase === 'offseason'
-            ? 'Il sorteggio della coppa si farà all’inizio della nuova stagione.'
-            : 'La coppa partirà dalla prossima stagione.'}
+            ? 'La Final Eight si gioca a metà stagione: partecipano le prime del campionato al termine del girone di andata.'
+            : `Le migliori ${CUP.maxEntrants[country] ?? CUP.defaultMaxEntrants} del campionato al termine del girone di andata si qualificano alla ${CUP.maxEntrants[country] === 4 ? 'Final Four' : 'Final Eight'}: il tabellone sarà pronto dopo la ${CUP.drawAfterDay}ª giornata.`}
         </div>
       ) : (
         <div className="grid grid-2">
@@ -99,13 +99,13 @@ export function CupsPage() {
                 </div>
                 {archive.topScorer && game.players[archive.topScorer.playerId] && (
                   <p className="small" style={{ marginTop: 8 }}>
-                    Capocannoniere: <PlayerLink player={game.players[archive.topScorer.playerId]} /> ({archive.topScorer.goals} gol)
+                    Miglior marcatore: <PlayerLink player={game.players[archive.topScorer.playerId]} /> ({ppgLabel(archive.topScorer.goals, archive.topScorer.games)})
                   </p>
                 )}
               </Card>
             )}
-            <Card title="Tabellone (dagli ottavi)">
-              {record.ties.length === 0 ? <p className="muted small">Il tabellone si completa man mano che si giocano i primi turni.</p> : <Bracket game={game} record={record} />}
+            <Card title="Tabellone">
+              {record.ties.length === 0 ? <p className="muted small">Il tabellone si completa man mano che si giocano le partite.</p> : <Bracket game={game} record={record} />}
             </Card>
             {live && fixtures.length > 0 && (
               <Card
@@ -147,10 +147,9 @@ export function CupsPage() {
           <div className="stack">
             <Card title="Formula">
               <p className="small" style={{ marginTop: 0 }}>
-                {comp ? `${comp.teamIds.length} squadre` : 'Le squadre dei campionati del paese'}: le più forti entrano nei turni successivi. Partite secche
-                (rigori in caso di parità){CUP.twoLeggedSemis.includes(country) ? ', semifinali di andata e ritorno' : ''}, finale in campo neutro.
-                {CUP.lowerHosts.includes(country) ? ' Nelle partite secche gioca in casa la squadra di categoria inferiore.' : ''} La vincitrice si qualifica
-                alla Coppa Europa.
+                {comp ? `${comp.teamIds.length} squadre` : 'Le prime del campionato'} qualificate in base alla classifica al termine del girone di andata
+                (1ª contro {comp && comp.teamIds.length === 4 ? '4ª' : '8ª'}, e così via). Quarti, semifinali e finale in gara secca, in un unico weekend e in campo
+                neutro: in caso di parità si giocano i tempi supplementari.
               </p>
               <dl className="kv">
                 <dt>Premio per turno superato</dt>
@@ -162,7 +161,7 @@ export function CupsPage() {
               </dl>
             </Card>
             {scorers.length > 0 && (
-              <Card title="Marcatori" flush>
+              <Card title="Marcatori (punti a partita)" flush>
                 <div className="table-wrap">
                   <table className="compact">
                     <tbody>
@@ -175,7 +174,7 @@ export function CupsPage() {
                             <TeamLink team={game.teams[r.teamId]} size={16} />
                           </td>
                           <td className="num">
-                            <b>{r.totals.goals}</b>
+                            <b>{dec(perGame(r.totals.points, r.totals.appearances))}</b>
                           </td>
                         </tr>
                       ))}
@@ -196,7 +195,7 @@ export function CupsPage() {
                   <th>Stagione</th>
                   <th>Vincitrice</th>
                   <th>Finalista</th>
-                  <th>Capocannoniere</th>
+                  <th>Miglior marcatore</th>
                 </tr>
               </thead>
               <tbody>
@@ -212,7 +211,7 @@ export function CupsPage() {
                     <td>
                       {e.topScorer && game.players[e.topScorer.playerId] ? (
                         <>
-                          <PlayerLink player={game.players[e.topScorer.playerId]} /> ({e.topScorer.goals})
+                          <PlayerLink player={game.players[e.topScorer.playerId]} /> ({ppgLabel(e.topScorer.goals, e.topScorer.games)})
                         </>
                       ) : (
                         '—'

@@ -388,7 +388,7 @@ export function simulateMatch(homeInput: MatchSideInput, awayInput: MatchSideInp
   const score: [number, number] = [0, 0];
   const withEvents = !ctx.noEvents;
   const homeBonus = ctx.neutral ? 0 : 1;
-  let biggest: [number, number] = [0, 0];
+  const biggest: [number, number] = [0, 0];
   let period = 1;
   let elapsedBefore = 0; // seconds of the previous periods
   let clock = 0; // seconds elapsed in the current period

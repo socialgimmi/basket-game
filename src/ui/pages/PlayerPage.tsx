@@ -3,7 +3,9 @@ import { Star } from 'lucide-react';
 import { useState } from 'react';
 import { EURO_BY_ID, isEuroComp } from '../../engine/europe/europe';
 import { LEAGUE_BY_ID, leagueOfCompetition } from '../../engine/leagues/leagues';
-import { sumStats } from '../../engine/league/stats';
+import { pct, perGame, sumStats, type StatTotals } from '../../engine/league/stats';
+import { isPlayoffComp } from '../../engine/league/playoffs';
+import { isCupComp } from '../../engine/cup/cup';
 import { loanOut, quickSale, toggleShortlist, toggleTransferList } from '../../engine/market/negotiation';
 import { releasePlayer } from '../../engine/market/transfers';
 import { windowStatus } from '../../engine/market/window';
@@ -21,7 +23,7 @@ import { Flag } from '../components/Flag';
 import { TeamLink } from '../components/Links';
 import { Card } from '../components/Page';
 import { PotentialCell } from '../components/RosterTable';
-import { ATTRIBUTE_LABEL, money, ratingClass, regionName, seasonLabel } from '../format';
+import { ATTRIBUTE_LABEL, dec, heightLabel, money, ratingClass, regionName, seasonLabel } from '../format';
 import { href } from '../router';
 
 export function PlayerPage({ playerId }: { playerId: number }) {
@@ -30,7 +32,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
   const [bid, setBid] = useState(false);
   const p = game.players[playerId];
   if (!p) return <p>Giocatore non trovato.</p>;
-  const positionRows = POSITIONS.filter((pos) => (p.position === 'GK') === (pos === 'GK'))
+  const positionRows = POSITIONS
     .map((pos) => ({ pos, fit: positionFit(p, pos), rating: Math.round(positionRating(p, pos)) }))
     .sort((a, b) => b.rating - a.rating);
   const season = game.meta.season;
@@ -39,8 +41,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
   const team = p.teamId !== null ? game.teams[p.teamId] : null;
   const mine = p.teamId === userId && !p.loan;
   const window = windowStatus(game);
-  // Goalkeepers: their own skills first; outfield players: no goalkeeping.
-  const attrGroups = p.role === 'POR' ? [...ATTRIBUTE_GROUPS.filter((g) => g.id === 'Portiere'), ...ATTRIBUTE_GROUPS.filter((g) => g.id !== 'Portiere')] : ATTRIBUTE_GROUPS.filter((g) => g.id !== 'Portiere');
+  const attrGroups = ATTRIBUTE_GROUPS;
   const shortlisted = game.shortlist.includes(p.id);
 
   const groups = new Map<string, PlayerSeasonStats[]>();
@@ -82,7 +83,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
             {p.firstName} {p.lastName}
           </h1>
           <div className="hero-sub">
-            <Flag regionId={p.regionId} size={20} /> {regionName(p.regionId)} · {ageOf(p, season)} anni ·{' '}
+            <Flag regionId={p.regionId} size={20} /> {regionName(p.regionId)} · {ageOf(p, season)} anni · {heightLabel(p.height)} ·{' '}
             {team ? <a href={href(`/squadra/${team.id}`)} style={{ color: '#fff', fontWeight: 700 }}>{team.name}</a> : 'Svincolato'}
             {p.loan && ` (in prestito da ${game.teams[p.loan.fromTeamId].name})`}
             {p.retired && ` · Ritirato nel ${p.retiredSeason}`}
@@ -192,7 +193,9 @@ export function PlayerPage({ playerId }: { playerId: number }) {
                 </dd>
               </>
             )}
-            <dt>Ammonizioni in diffida</dt>
+            <dt>Altezza</dt>
+            <dd>{heightLabel(p.height)}</dd>
+            <dt>Espulsioni stagionali</dt>
             <dd>{p.yellowAccum}</dd>
           </dl>
         </Card>
@@ -234,11 +237,14 @@ export function PlayerPage({ playerId }: { playerId: number }) {
                   <th>Stagione</th>
                   <th>Squadra</th>
                   <th>Comp.</th>
-                  <th className="num">PG</th>
-                  <th className="num">Gol</th>
-                  <th className="num">Ass.</th>
-                  {p.role === 'POR' && <th className="num">Inviolata</th>}
-                  <th className="num">Voto</th>
+                  <th className="num" title="Partite giocate">PG</th>
+                  <th className="num" title="Minuti a partita">Min</th>
+                  <th className="num" title="Punti a partita">Pt</th>
+                  <th className="num" title="Rimbalzi a partita">Rim</th>
+                  <th className="num" title="Assist a partita">Ass</th>
+                  <th className="num" title="Tiri dal campo %">TC%</th>
+                  <th className="num" title="Tiri da 3 %">3P%</th>
+                  <th className="num" title="Valutazione media">Val</th>
                 </tr>
               </thead>
               <tbody>
@@ -248,12 +254,8 @@ export function PlayerPage({ playerId }: { playerId: number }) {
                     <td>
                       <TeamLink team={game.teams[s.teamId]} short size={16} />
                     </td>
-                    <td className="small muted">{isEuroComp(s.comp) ? EURO_BY_ID[s.comp].short : (LEAGUE_BY_ID[leagueOfCompetition(s.comp)]?.short ?? s.comp)}</td>
-                    <td className="num">{s.t.appearances}</td>
-                    <td className="num">{s.t.goals}</td>
-                    <td className="num">{s.t.assists}</td>
-                    {p.role === 'POR' && <td className="num">{s.t.cleanSheets}</td>}
-                    <td className="num">{s.t.appearances ? s.t.avgRating.toFixed(2) : '–'}</td>
+                    <td className="small muted">{compShort(s.comp)}</td>
+                    <SeasonCells t={s.t} />
                   </tr>
                 ))}
                 {seasons.length > 1 && (
@@ -261,16 +263,12 @@ export function PlayerPage({ playerId }: { playerId: number }) {
                     <td>Carriera</td>
                     <td />
                     <td />
-                    <td className="num">{career.appearances}</td>
-                    <td className="num">{career.goals}</td>
-                    <td className="num">{career.assists}</td>
-                    {p.role === 'POR' && <td className="num">{career.cleanSheets}</td>}
-                    <td className="num">{career.avgRating.toFixed(2)}</td>
+                    <SeasonCells t={career} />
                   </tr>
                 )}
                 {seasons.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="muted">
+                    <td colSpan={11} className="muted">
                       Nessuna presenza.
                     </td>
                   </tr>
@@ -290,19 +288,21 @@ export function PlayerPage({ playerId }: { playerId: number }) {
                   const opp = game.teams[l.teamId === m.homeId ? m.awayId : m.homeId];
                   return (
                     <tr key={m.fixtureId}>
-                      <td className="muted">{isEuroComp(m.competitionId) ? EURO_BY_ID[m.competitionId].short : `G${m.round}`}</td>
+                      <td className="muted">{isEuroComp(m.competitionId) ? EURO_BY_ID[m.competitionId].short : isPlayoffComp(m.competitionId) ? 'PO' : isCupComp(m.competitionId) ? 'Coppa' : `G${m.round}`}</td>
                       <td>
                         {l.teamId === m.homeId ? 'vs' : '@'} <TeamLink team={opp} short size={16} />
                       </td>
                       <td>
                         <a href={href(`/partita/${m.fixtureId}`)}>
-                          {m.homeGoals}-{m.awayGoals}
+                          {m.homeScore}-{m.awayScore}
                         </a>
                       </td>
                       <td className="num">{l.minutes}'</td>
-                      <td className="num">{l.goals ? `⚽ ${l.goals}` : ''}</td>
-                      <td className="num">
-                        <b>{l.rating.toFixed(1)}</b>
+                      <td className="num" title="Punti, rimbalzi, assist">
+                        {l.points} pt · {l.oreb + l.dreb} rim · {l.assists} ass
+                      </td>
+                      <td className="num" title="Valutazione">
+                        <b>{l.rating}</b>
                       </td>
                     </tr>
                   );
@@ -357,7 +357,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
             </dd>
             <dt>Presenze</dt>
             <dd>{p.caps ?? 0}</dd>
-            <dt>Gol</dt>
+            <dt>Punti in nazionale</dt>
             <dd>{p.intlGoals ?? 0}</dd>
             <dt>Ultima convocazione</dt>
             <dd>{nationSquad ? 'Convocato' : 'Non convocato'}</dd>
@@ -371,6 +371,30 @@ export function PlayerPage({ playerId }: { playerId: number }) {
         </Card>
       </div>
       {bid && <BidModal player={p} onClose={() => setBid(false)} />}
+    </>
+  );
+}
+
+/** Short name of the competition of a stat line. */
+function compShort(comp: string): string {
+  if (isEuroComp(comp)) return EURO_BY_ID[comp].short;
+  if (isCupComp(comp)) return 'Coppa';
+  if (isPlayoffComp(comp)) return `${LEAGUE_BY_ID[comp.slice(0, -3)]?.short ?? comp} PO`;
+  return LEAGUE_BY_ID[leagueOfCompetition(comp)]?.short ?? comp;
+}
+
+function SeasonCells({ t }: { t: StatTotals }) {
+  const g = t.appearances;
+  return (
+    <>
+      <td className="num">{g}</td>
+      <td className="num">{g ? dec(perGame(t.minutes, g)) : '–'}</td>
+      <td className="num"><b>{g ? dec(perGame(t.points, g)) : '–'}</b></td>
+      <td className="num">{g ? dec(perGame(t.oreb + t.dreb, g)) : '–'}</td>
+      <td className="num">{g ? dec(perGame(t.assists, g)) : '–'}</td>
+      <td className="num">{t.fga ? dec(pct(t.fgm, t.fga)) : '–'}</td>
+      <td className="num">{t.tpa ? dec(pct(t.tpm, t.tpa)) : '–'}</td>
+      <td className="num">{g ? dec(t.avgRating) : '–'}</td>
     </>
   );
 }

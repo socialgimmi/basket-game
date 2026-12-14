@@ -5,7 +5,7 @@ import { Crest } from '../components/Crest';
 import { PlayerCell, TeamLink } from '../components/Links';
 import { Card, PageHead } from '../components/Page';
 import { StandingsTable } from '../components/StandingsTable';
-import { seasonLabel } from '../format';
+import { ppgLabel, seasonLabel } from '../format';
 import { Bracket } from '../components/Bracket';
 import { LeaguePicker, userCompetitionId } from '../leagues';
 
@@ -65,7 +65,7 @@ export function HistoryPage() {
                   <tr>
                     <th>Stagione</th>
                     <th>Campione</th>
-                    <th>Capocannoniere</th>
+                    <th>Miglior marcatore</th>
                     <th>Miglior giocatore</th>
                     <th>Promosse / retrocesse</th>
                     <th className="num">La tua squadra</th>
@@ -85,7 +85,7 @@ export function HistoryPage() {
                         <td>
                           <TeamLink team={game.teams[h.awards.championId]} /> <span className="muted small">{h.table[0].points} pt</span>
                         </td>
-                        <td>{ts ? <PlayerCell game={game} player={game.players[ts.playerId]} size={28} sub={<span>{ts.goals} gol</span>} /> : '–'}</td>
+                        <td>{ts ? <PlayerCell game={game} player={game.players[ts.playerId]} size={28} sub={<span>{ppgLabel(ts.goals, ts.games)}</span>} /> : '–'}</td>
                         <td>{bp ? <PlayerCell game={game} player={game.players[bp.playerId]} size={28} /> : '–'}</td>
                         <td className="small">
                           {h.promoted.length > 0 && <div className="t-top">▲ {h.promoted.map((id) => game.teams[id]?.abbrev).join(', ')}</div>}
@@ -111,7 +111,7 @@ export function HistoryPage() {
             </Card>
           )}
           {selected && selected.playoffs.length > 0 && (
-            <Card title="Playoff e spareggi">
+            <Card title="Playoff">
               <div className="stack">
                 {selected.playoffs.map((r) => (
                   <Bracket key={r.name} game={game} record={r} />

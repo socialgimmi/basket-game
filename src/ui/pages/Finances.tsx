@@ -57,7 +57,7 @@ function LedgerView({ ledger }: { ledger: Ledger }) {
     { label: 'Sponsor', value: ledger.sponsor },
     { label: 'Merchandising', value: ledger.merch },
     { label: 'Premi campionato', value: ledger.prizes },
-    { label: 'Premi UEFA', value: ledger.uefa ?? 0 },
+    { label: 'Premi coppe europee', value: ledger.uefa ?? 0 },
     { label: 'Coppa nazionale', value: ledger.cup ?? 0 },
     { label: 'Cessioni', value: ledger.transfersIn },
     { label: 'Indennizzi allenatori', value: ledger.staffIn ?? 0 },
@@ -67,7 +67,7 @@ function LedgerView({ ledger }: { ledger: Ledger }) {
     { label: 'Staff tecnico', value: ledger.staff ?? 0 },
     { label: 'Acquisti', value: ledger.transfersOut },
     { label: 'Investimenti', value: ledger.investments },
-    { label: 'Stadio', value: ledger.maintenance },
+    { label: 'Palazzetto', value: ledger.maintenance },
     { label: 'Vivaio', value: ledger.youth },
     { label: 'Centro sportivo', value: ledger.training },
     { label: 'Interessi', value: ledger.interest },
@@ -134,7 +134,7 @@ export function FinancesPage() {
 
   return (
     <>
-      <PageHead eyebrow={`${team.name} · ${competitionName(userCompetitionId(game))}`} title="Finanze e stadio" />
+      <PageHead eyebrow={`${team.name} · ${competitionName(userCompetitionId(game))}`} title="Finanze e palazzetto" />
       <div className="grid grid-4" style={{ marginBottom: 16 }}>
         <Card>
           <Stat label="Cassa" value={money(f.cash)} delta={f.bankLoan ? `Debito bancario ${money(f.bankLoan.remaining)}` : 'Nessun debito bancario'} />
@@ -153,7 +153,7 @@ export function FinancesPage() {
       {f.parachute > 0 && <div className="notice">Paracadute per la retrocessione: {money(f.parachute)} di diritti TV in più in questa stagione.</div>}
 
       <div className="grid grid-3" style={{ marginBottom: 16 }}>
-        <Card title={<span className="row"><Building2 size={18} /> Stadio</span>}>
+        <Card title={<span className="row"><Building2 size={18} /> Palazzetto</span>}>
           <dl className="kv">
             <dt>Capienza</dt>
             <dd>{f.stadiumCapacity.toLocaleString('it-IT')} posti</dd>
@@ -176,7 +176,7 @@ export function FinancesPage() {
                 Amplia di {FINANCE.expansionSeats.toLocaleString('it-IT')} posti ({money(expansionCost(team))})
               </button>
             )}
-            <p className="muted small">{demand > f.stadiumCapacity ? 'Lo stadio è pieno: ampliarlo porta subito più incassi.' : 'Ci sono ancora posti liberi.'}</p>
+            <p className="muted small">{demand > f.stadiumCapacity ? 'Il palazzetto è pieno: ampliarlo porta subito più incassi.' : 'Ci sono ancora posti liberi.'}</p>
           </div>
         </Card>
 
@@ -200,7 +200,7 @@ export function FinancesPage() {
               <dt>Partite in casa</dt>
               <dd>{games}</dd>
             </dl>
-            <span className="muted small">Gli abbonamenti si incassano subito a inizio stagione; un prezzo basso riempie lo stadio ma rende meno per partita.</span>
+            <span className="muted small">Gli abbonamenti si incassano subito a inizio stagione; un prezzo basso riempie il palazzetto ma rende meno per partita.</span>
           </div>
         </Card>
 
@@ -348,7 +348,7 @@ export function FinancesPage() {
             )}
           </dl>
           <span className="muted small">
-            Il campionato divide i diritti TV: {Math.round(REVENUE.tvEqual * 100)}% in parti uguali, {Math.round(REVENUE.tvMerit * 100)}% per i risultati della stagione precedente, il resto per bacino e storia. I premi UEFA arrivano partita per partita e turno per turno.
+            Il campionato divide i diritti TV: {Math.round(REVENUE.tvEqual * 100)}% in parti uguali, {Math.round(REVENUE.tvMerit * 100)}% per i risultati della stagione precedente, il resto per bacino e storia. I premi delle coppe europee arrivano partita per partita e turno per turno.
           </span>
         </Card>
 
@@ -389,12 +389,12 @@ export function FinancesPage() {
             <dd>{money(payroll)} / anno</dd>
             <dt>Allenatore</dt>
             <dd>{money(teamCoach(game, team.id)?.contract.salary ?? 0)} / anno</dd>
-            <dt>Stadio, vivaio, centro sportivo</dt>
+            <dt>Palazzetto, vivaio, centro sportivo</dt>
             <dd>{money(projectedCosts(team))} / anno</dd>
             <dt>Rata del prestito</dt>
             <dd>{money(loanInstalment(team))} / anno</dd>
             <dt>Economia del campionato</dt>
-            <dd>×{econ.toFixed(2)} rispetto alla Serie A</dd>
+            <dd>×{econ.toFixed(2)} rispetto al campionato italiano</dd>
           </dl>
         </Card>
       </div>

@@ -44,7 +44,7 @@ export function Home() {
     const world = generateWorld(seed.trim() || 'vuoto');
     const rows = world.teams.filter((t) => t.leagueId === leagueId).map((t) => {
       const squad = Object.values(world.players).filter((p) => p.teamId === t.id && p.squad === 'senior');
-      const xi = autoTactics(squad, '4-4-2', true)
+      const xi = autoTactics(squad, 'classico', true)
         .lineup.map((id) => world.players[id!])
         .filter((p): p is Player => !!p);
       const ovr = xi.reduce((s, p) => s + playerOvr(p), 0) / xi.length;
@@ -82,12 +82,12 @@ export function Home() {
       <div className="landing-hero">
         <div style={{ flex: 1, minWidth: 280 }}>
           <span className="chip green" style={{ marginBottom: 14 }}>
-            Manageriale di calcio · {LEAGUES.length} campionati in 10 paesi
+            Manageriale di basket europeo · {LEAGUES.length} campionati in {new Set(LEAGUES.map((l) => l.country)).size} paesi
           </span>
           <h1>
-            CALCIO<span>GM</span>
+            BASKET<span>GM</span>
           </h1>
-          <p>Prendi le redini di un club: costruisci la rosa, scopri talenti nel vivaio, tratta sul mercato, fai crescere lo stadio e conquista lo scudetto, stagione dopo stagione.</p>
+          <p>Prendi le redini di un club: costruisci la rosa, scopri talenti nel vivaio, tratta sul mercato, fai crescere il palazzetto, vinci i playoff e conquista l’Eurolega, stagione dopo stagione.</p>
         </div>
         <div className="row" style={{ gap: 4 }}>
           {preview.rows.slice(0, 6).map((r) => (

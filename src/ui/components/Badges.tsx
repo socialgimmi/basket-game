@@ -53,7 +53,7 @@ export function FitnessBar({ value }: { value: number }) {
 }
 
 const LABEL = { W: 'V', D: 'N', L: 'P' } as const;
-export function FormChips({ form }: { form: ('W' | 'D' | 'L')[] }) {
+export function FormChips({ form }: { form: ('W' | 'L')[] }) {
   return (
     <span className="form">
       {form.map((r, i) => (

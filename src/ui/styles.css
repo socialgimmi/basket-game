@@ -34,9 +34,10 @@
   --sidebar-fg: #c9d2e3;
   --sidebar-muted: #7c889e;
   --sidebar-active: #18263f;
-  --pitch-1: #2f8a46;
-  --pitch-2: #2a7d40;
-  --pitch-line: rgba(255, 255, 255, 0.6);
+  --pitch-1: #c99a62;
+  --pitch-2: #c2925a;
+  --pitch-line: rgba(255, 255, 255, 0.85);
+  --court-paint: rgba(30, 64, 120, 0.55);
   --user-row: #fff7db;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 4px 14px rgba(16, 24, 40, 0.06);
   --shadow-lg: 0 10px 30px rgba(16, 24, 40, 0.14);
@@ -74,8 +75,8 @@
     --sidebar: #070b13;
     --sidebar-2: #0b1220;
     --sidebar-active: #15223a;
-    --pitch-1: #22653a;
-    --pitch-2: #1e5b34;
+    --pitch-1: #8a6640;
+    --pitch-2: #82603b;
     --user-row: #2c2613;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
     --r-top: #34d399;
@@ -106,8 +107,8 @@
   --sidebar: #070b13;
   --sidebar-2: #0b1220;
   --sidebar-active: #15223a;
-  --pitch-1: #22653a;
-  --pitch-2: #1e5b34;
+  --pitch-1: #8a6640;
+  --pitch-2: #82603b;
   --user-row: #2c2613;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
   --r-top: #34d399;
@@ -346,6 +347,16 @@ td.actions > div { display: inline-flex; gap: 6px; }
   position: relative; width: 100%; aspect-ratio: 68 / 100; border-radius: 14px; overflow: hidden;
   background: repeating-linear-gradient(0deg, var(--pitch-1) 0 10%, var(--pitch-2) 10% 20%); box-shadow: inset 0 0 0 3px var(--pitch-line), var(--shadow);
 }
+.pitch.court {
+  aspect-ratio: 150 / 140;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 9%),
+    repeating-linear-gradient(90deg, var(--pitch-1) 0 4.5%, var(--pitch-2) 4.5% 9%);
+}
+.court-lines { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--pitch-line); stroke-width: 1.1; }
+.court-lines .court-paint { fill: var(--court-paint); }
+.court-lines .court-board { stroke-width: 1.8; }
+.court-lines .court-ring { stroke: #f97316; stroke-width: 1.2; }
 .pitch-line.half { position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid var(--pitch-line); }
 .pitch-circle { position: absolute; left: 50%; top: 50%; width: 26%; aspect-ratio: 1; border: 2px solid var(--pitch-line); border-radius: 50%; transform: translate(-50%, -50%); }
 .pitch-box { position: absolute; left: 22%; width: 56%; height: 15%; border: 2px solid var(--pitch-line); }
@@ -472,6 +483,7 @@ td.actions > div { display: inline-flex; gap: 6px; }
 }
 .pos.zone-promotion { background: var(--accent-soft); color: var(--accent-strong); }
 .pos.zone-playoff { background: var(--info-soft); color: var(--info); }
+.pos.zone-playin { background: var(--warn-soft); color: var(--warn); }
 .pos.zone-playout { background: var(--warn-soft); color: var(--warn); }
 .pos.zone-relegation { background: var(--danger-soft); color: var(--danger); }
 .zone-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
@@ -514,3 +526,4 @@ td.actions > div { display: inline-flex; gap: 6px; }
   .celebration, .celebration-card, .trophy-art, .trophy-glow { animation: none; }
   .confetti { display: none; }
 }
+.mt-16 { margin-top: 16px; }

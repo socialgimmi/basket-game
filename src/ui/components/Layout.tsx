@@ -113,7 +113,7 @@ export function Layout({ children }: { children: ReactNode }) {
     {
       title: 'Club',
       items: [
-        { path: 'finanze', label: 'Finanze e stadio', icon: <Banknote size={18} /> },
+        { path: 'finanze', label: 'Finanze e palazzetto', icon: <Banknote size={18} /> },
         { path: 'notizie', label: 'Notizie', icon: <Newspaper size={18} /> },
         { path: 'riepilogo', label: 'Riepilogo stagione', icon: <Medal size={18} /> },
         { path: 'storico', label: 'Albo d’oro', icon: <History size={18} /> },
@@ -161,7 +161,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <Gauge size={20} color="#fff" />
           </span>
           <span className="brand-name">
-            CALCIO<span>GM</span>
+            BASKET<span>GM</span>
           </span>
         </a>
         <a className="club-card" href={href(`/squadra/${team.id}`)}>

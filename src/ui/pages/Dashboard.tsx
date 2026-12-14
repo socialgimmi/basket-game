@@ -2,12 +2,12 @@ import { AlertTriangle, ArrowRight, Handshake, Info, Sprout } from 'lucide-react
 import { POSITION_LABEL } from '../../engine/positions';
 import { clubPayroll, projectedRevenue } from '../../engine/finance/finance';
 import { squadOf, youthOf } from '../../engine/league/game';
-import { EURO_BY_ID, isEuroComp, STAGE_LABEL, teamEuroComp } from '../../engine/europe/europe';
+import { EURO_BY_ID, teamEuroComp } from '../../engine/europe/europe';
 import { teamCoach } from '../../engine/coach/coach';
-import { cupRun, isCupComp, teamCup } from '../../engine/cup/cup';
+import { cupRun, teamCup } from '../../engine/cup/cup';
 import { nextRound, nextUserFixture, seasonFixtures } from '../../engine/league/round';
 import { computeStandings } from '../../engine/league/standings';
-import { seasonLeaders } from '../../engine/league/stats';
+import { perGame, seasonLeaders } from '../../engine/league/stats';
 import { expiringPlayers } from '../../engine/market/contracts';
 import { userInbox } from '../../engine/market/negotiation';
 import { windowStatus } from '../../engine/market/window';
@@ -15,11 +15,11 @@ import { playerOvr } from '../../engine/ratings';
 import { useGame } from '../../store/gameStore';
 import { FormChips, Ovr } from '../components/Badges';
 import { Crest } from '../components/Crest';
-import { cupLabel, FixtureRow } from '../components/FixtureRow';
+import { FixtureRow, fixtureLabel } from '../components/FixtureRow';
 import { PlayerCell, TeamLink } from '../components/Links';
 import { Card, Stat } from '../components/Page';
 import { StandingsTable } from '../components/StandingsTable';
-import { directorLabel, money, seasonLabel } from '../format';
+import { dec, directorLabel, money, seasonLabel } from '../format';
 import { competitionName, userCompetitionId } from '../leagues';
 import { href } from '../router';
 
@@ -41,12 +41,13 @@ export function Dashboard() {
   const squad = squadOf(game, user);
   const unavailable = squad.filter((p) => p.injury || p.suspension > 0);
   const leaders = seasonLeaders(game, season, comp).filter((r) => r.teamId === user);
-  const scorers = [...leaders].sort((a, b) => b.totals.goals - a.totals.goals).filter((r) => r.totals.goals > 0).slice(0, 5);
+  const ppg = (r: (typeof leaders)[number]) => perGame(r.totals.points, r.totals.appearances);
+  const scorers = [...leaders].sort((a, b) => ppg(b) - ppg(a)).filter((r) => r.totals.points > 0).slice(0, 5);
   const inbox = userInbox(game);
   const window = windowStatus(game);
   const expiring = expiringPlayers(game, user);
   const titles = game.history.filter((h) => h.awards.championId === user).length;
-  const best = [...squad].sort((a, b) => playerOvr(b) - playerOvr(a)).slice(0, 11);
+  const best = [...squad].sort((a, b) => playerOvr(b) - playerOvr(a)).slice(0, 8);
   const avgOvr = best.length ? Math.round(best.reduce((s, p) => s + playerOvr(p), 0) / best.length) : 0;
   const academy = youthOf(game, user).sort((a, b) => b.potential - a.potential);
   const coach = teamCoach(game, user);
@@ -73,8 +74,8 @@ export function Dashboard() {
           </div>
         </div>
         <div className="hero-stats">
-          <Stat label="Posizione" value={row && row.played > 0 ? `${pos + 1}°` : '–'} delta={row ? `${row.points} punti` : undefined} />
-          <Stat label="Forza XI" value={avgOvr} />
+          <Stat label="Posizione" value={row && row.played > 0 ? `${pos + 1}°` : '–'} delta={row ? `${row.won}V · ${row.lost}P` : undefined} />
+          <Stat label="Forza rotazione" value={avgOvr} />
           <Stat label="Cassa" value={money(team.finances.cash)} />
           {euroComp && <Stat label="Europa" value={<a href={href('/europa')}>{EURO_BY_ID[euroComp].short}</a>} />}
           {userCup && cupRunLabel && <Stat label={userCup.name} value={<a href={href('/coppe')} style={{ fontSize: 15 }}>{cupRunLabel}</a>} />}
@@ -83,7 +84,7 @@ export function Dashboard() {
 
       {game.meta.phase === 'seasonOver' && (
         <div className="notice ok" data-testid="phase-notice">
-          <Info size={18} /> Il campionato è finito. Premi <b>Concludi la stagione</b> in alto per premi, crescita dei giocatori, vivaio e mercato estivo.
+          <Info size={18} /> La stagione è finita. Premi <b>Concludi la stagione</b> in alto per premi, crescita dei giocatori, vivaio e mercato estivo.
         </div>
       )}
       {game.meta.phase === 'offseason' && (
@@ -111,11 +112,7 @@ export function Dashboard() {
           {next ? (
             <div className="stack" style={{ alignItems: 'center', gap: 10 }}>
               <span className="muted small">
-                {isEuroComp(next.competitionId)
-                  ? `${EURO_BY_ID[next.competitionId].name} · ${next.stage === 'lp' ? `giornata ${next.round}` : STAGE_LABEL[next.stage ?? 'lp']}${next.leg ? (next.leg === 1 ? ' (andata)' : ' (ritorno)') : ''}`
-                  : isCupComp(next.competitionId)
-                    ? cupLabel(game, next)
-                    : `Giornata ${next.round}`}{' '}
+                {fixtureLabel(game, next)}{' '}
                 · {next.neutral ? 'campo neutro' : next.homeId === user ? 'in casa' : 'in trasferta'}
               </span>
               <div className="row" style={{ justifyContent: 'center', gap: 18 }}>
@@ -190,16 +187,16 @@ export function Dashboard() {
             </div>
           )}
         </Card>
-        <Card title="Marcatori">
+        <Card title="Migliori marcatori">
           {scorers.length === 0 ? (
-            <p className="muted small">Nessun gol ancora.</p>
+            <p className="muted small">Nessuna partita giocata ancora.</p>
           ) : (
             <div className="stack" style={{ gap: 8 }}>
               {scorers.map((r) => (
                 <div key={r.player.id} className="row">
-                  <PlayerCell game={game} player={r.player} size={30} sub={<span>{r.totals.appearances} presenze</span>} />
+                  <PlayerCell game={game} player={r.player} size={30} sub={<span>{r.totals.appearances} partite · {dec(perGame(r.totals.oreb + r.totals.dreb, r.totals.appearances))} rim · {dec(perGame(r.totals.assists, r.totals.appearances))} ass</span>} />
                   <span className="spacer" />
-                  <b style={{ fontFamily: 'var(--display)', fontSize: 22 }}>{r.totals.goals}</b>
+                  <b style={{ fontFamily: 'var(--display)', fontSize: 22 }} title="Punti a partita">{dec(ppg(r))}</b>
                 </div>
               ))}
             </div>
@@ -230,7 +227,7 @@ export function Dashboard() {
             <dd>
               {money(clubPayroll(game, user))} / {money(team.finances.wageBudget)}
             </dd>
-            <dt>Stadio</dt>
+            <dt>Palazzetto</dt>
             <dd>{team.finances.stadiumCapacity.toLocaleString('it-IT')} posti</dd>
           </dl>
         </Card>

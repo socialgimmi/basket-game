@@ -6,7 +6,7 @@ import { Crest } from '../components/Crest';
 import { Face } from '../components/Face';
 import { PlayerLink, TeamLink } from '../components/Links';
 import { Card, PageHead } from '../components/Page';
-import { seasonLabel } from '../format';
+import { ppgLabel, seasonLabel } from '../format';
 
 const ICON: Record<NewsKind, ReactNode> = {
   award: <Trophy size={16} />,
@@ -61,11 +61,11 @@ export function NewsPage() {
               <div className="row" style={{ gap: 10 }}>
                 <Face player={game.players[last.awards.topScorer.playerId]} season={game.meta.season} colors={game.teams[last.awards.topScorer.teamId].colors} size={54} />
                 <div className="stat">
-                  <span className="label">Capocannoniere</span>
+                  <span className="label">Miglior marcatore</span>
                   <span style={{ fontWeight: 700 }}>
                     <PlayerLink player={game.players[last.awards.topScorer.playerId]} />
                   </span>
-                  <span className="delta" style={{ color: 'rgba(255,255,255,.8)' }}>{last.awards.topScorer.goals} gol</span>
+                  <span className="delta" style={{ color: 'rgba(255,255,255,.8)' }}>{ppgLabel(last.awards.topScorer.goals, last.awards.topScorer.games)}</span>
                 </div>
               </div>
             )}

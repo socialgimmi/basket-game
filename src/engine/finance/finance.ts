@@ -359,7 +359,7 @@ export function expandStadium(state: GameState, teamId: number): InvestResult {
   const f = team.finances;
   const cost = expansionCost(team);
   if (f.stadiumExpansion) return { ok: false, reason: 'Un ampliamento è già in corso.' };
-  if (f.stadiumCapacity + FINANCE.expansionSeats > FINANCE.maxCapacity) return { ok: false, reason: 'Lo stadio ha raggiunto la capienza massima.' };
+  if (f.stadiumCapacity + FINANCE.expansionSeats > FINANCE.maxCapacity) return { ok: false, reason: 'Il palazzetto ha raggiunto la capienza massima.' };
   if (f.cash < cost) return { ok: false, reason: 'Cassa insufficiente.' };
   spend(team, cost);
   f.stadiumExpansion = { seats: FINANCE.expansionSeats, readySeason: state.meta.season + 1 };

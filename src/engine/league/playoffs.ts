@@ -257,14 +257,9 @@ export function playoffMatchMoney(state: GameState, f: Fixture, formOf: (teamId:
   fin.ledger.attendance += crowd;
 }
 
-/** Archive record of a league's playoffs (series as bracket records). */
-export function playoffRecord(state: GameState, leagueId: string): PlayoffRecord | null {
-  const league = LEAGUE_BY_ID[leagueId];
-  if (!league?.playoff) return null;
-  const series = playoffSeries(state, leagueId);
-  const winner = playoffWinner(state, leagueId);
-  if (winner === null) return null;
-  const ties: PlayoffTie[] = series
+/** Series of the playoffs as bracket records (archive and UI). */
+export function playoffTies(series: PlayoffSeries[]): PlayoffTie[] {
+  return series
     .filter((s) => s.games.length)
     .map((s) => ({
       round: playoffRoundName(s.round),
@@ -276,6 +271,16 @@ export function playoffRecord(state: GameState, leagueId: string): PlayoffRecord
       winnerId: s.status.winner ?? -1,
       ...(s.status.bestOf > 1 ? { note: `serie ${s.status.winsA}-${s.status.winsB}` } : {}),
     }));
+}
+
+/** Archive record of a league's playoffs (series as bracket records). */
+export function playoffRecord(state: GameState, leagueId: string): PlayoffRecord | null {
+  const league = LEAGUE_BY_ID[leagueId];
+  if (!league?.playoff) return null;
+  const series = playoffSeries(state, leagueId);
+  const winner = playoffWinner(state, leagueId);
+  if (winner === null) return null;
+  const ties = playoffTies(series);
   return {
     name: league.playoff.name,
     leagueId,

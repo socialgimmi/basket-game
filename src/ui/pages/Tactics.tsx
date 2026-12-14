@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { isAvailable, positionRating, slotRating } from '../../engine/ai/lineup';
 import { chooseStyle, coachPlan, STYLE_LABEL, styleFit, teamCoach } from '../../engine/coach/coach';
 import { LINEUP } from '../../engine/config';
-import { FORMATIONS } from '../../engine/formations';
+import { FORMATION_INFO, FORMATION_NAME, FORMATIONS } from '../../engine/formations';
 import { squadOf } from '../../engine/league/game';
 import { POSITION_LABEL, POSITION_NAME, positionFit } from '../../engine/positions';
 import { computeOvr, playerOvr } from '../../engine/ratings';
@@ -22,7 +22,7 @@ import { navigate } from '../router';
 const TIRED = 75;
 
 /**
- * The coach's team: formation, starting XI, bench and style for the next
+ * The coach's team: starting five, bench and style for the next
  * match. The user (sporting director) cannot change them: only the coach.
  */
 export function TacticsPage() {
@@ -75,27 +75,28 @@ export function TacticsPage() {
         </button>
       </PageHead>
       <div className="notice" data-testid="coach-notice">
-        Come direttore sportivo non scegli la formazione: modulo, titolari e stile di gioco li decide l’allenatore
+        Come direttore sportivo non scegli la formazione: quintetto, rotazione e stile di gioco li decide l’allenatore
         {coach ? ` ${coach.firstName} ${coach.lastName}` : ''} prima di ogni partita, in base ai suoi principi e alle caratteristiche della rosa.
       </div>
       <div className="toolbar">
         <span className="chip" data-testid="coach-formation">
-          Modulo {tactics.formation}
+          {FORMATION_NAME[tactics.formation]}
         </span>
         <span className="chip">Stile: {STYLE_LABEL[style]}</span>
         <span className="chip">Affiatamento {Math.round(familiarity(team, tactics.formation))}%</span>
-        <span className="chip">Forza titolari {Math.round(lineupRating / 11)}</span>
+        <span className="chip">Forza quintetto {Math.round(lineupRating / slots.length)}</span>
         {adaptedStyle && (
           <span className="chip gold" title="Il suo stile preferito non si adatta a questa rosa: ne usa un altro">
             Stile adattato alla rosa
           </span>
         )}
         {adaptedFormation && (
-          <span className="chip gold" title="I suoi moduli preferiti non si adattano a questa rosa">
-            Modulo adattato alla rosa
+          <span className="chip gold" title="I suoi quintetti preferiti non si adattano a questa rosa">
+            Quintetto adattato alla rosa
           </span>
         )}
       </div>
+      <p className="muted small" style={{ marginTop: 0 }}>{FORMATION_INFO[tactics.formation]} I minuti si distribuiscono tra quintetto e panchina in base a condizione fisica, falli e andamento della partita.</p>
       {tired.length > 0 && (
         <div className="notice warn" data-testid="tired-warning">
           <AlertTriangle size={18} /> Titolari stanchi (sotto il {TIRED}%): {tired.map(shortName).join(', ')}.
@@ -131,8 +132,8 @@ export function TacticsPage() {
             <Card title="Allenatore" action={<CoachOvr coach={coach} />}>
               <CoachCell game={game} coach={coach} sub={coach.interim ? 'Traghettatore' : `Stile ${STYLE_LABEL[coach.style].toLowerCase()}`} />
               <dl className="kv" style={{ marginTop: 10 }}>
-                <dt>Moduli preferiti</dt>
-                <dd>{coach.formations.map((f) => `${f} (${Math.round(familiarity(team, f))}%)`).join(', ')}</dd>
+                <dt>Quintetti preferiti</dt>
+                <dd>{coach.formations.map((f) => `${FORMATION_NAME[f]} (${Math.round(familiarity(team, f))}%)`).join(', ')}</dd>
                 <dt>Adattabilità</dt>
                 <dd>{coach.attrs.adaptability}</dd>
               </dl>
@@ -164,7 +165,7 @@ export function TacticsPage() {
               </tbody>
             </table>
           </Card>
-          <Card title={`Panchina (${benchIds.length}/${LINEUP.benchSize})`} flush>
+          <Card title={`Rotazione dalla panchina (${benchIds.length}/${LINEUP.benchSize})`} flush>
             <div className="table-wrap">
               <table className="compact" data-testid="bench">
                 <tbody>{benchIds.map((id) => playerRow(byId.get(id)!))}</tbody>
