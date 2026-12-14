@@ -1,0 +1,34 @@
+# Porta su main il lavoro inviato sui branch claude/*, così Vercel lo pubblica
+# senza passaggi manuali. Lo fa solo se test, lint e build passano e solo se
+# main può avanzare senza merge (fast-forward): se main ha commit che il
+# branch non contiene, il push viene rifiutato e main resta com'è.
+name: Pubblica su main
+
+on:
+  push:
+    branches: ['claude/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pubblica-su-main
+  cancel-in-progress: false
+
+jobs:
+  verifica-e-pubblica:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npm run build
+      - name: Avanza main (solo fast-forward)
+        run: git push origin "HEAD:refs/heads/main"
