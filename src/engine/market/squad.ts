@@ -18,11 +18,11 @@ import { promoteToFirstTeam } from '../youth/academy';
 import { canAfford, joiningSalary, transferPlayer } from './transfers';
 
 /** Minimum players per role a CPU squad keeps. */
-export const MIN_PER_ROLE: Record<Role, number> = { POR: TRANSFERS.minGoalkeepers, DIF: 6, CEN: 6, ATT: 3 };
+export const MIN_PER_ROLE: Record<Role, number> = { G: 4, F: 4, C: TRANSFERS.minGoalkeepers };
 
 /** The role a squad is shortest of, relative to the squad template. */
 export function neediestRole(squad: Player[]): Role {
-  let best: Role = 'CEN';
+  let best: Role = 'F';
   let gap = -Infinity;
   for (const r of ROLES) {
     const have = squad.filter((p) => p.role === r).length;

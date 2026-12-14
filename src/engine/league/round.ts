@@ -10,23 +10,25 @@
  */
 
 import { FATIGUE, FINANCE, MATCH, TRAINING } from '../config';
-import { advanceEurope, euroMatchMoney, isEuroComp, settleTie } from '../europe/europe';
+import { advanceEurope, euroMatchMoney, isEuroComp } from '../europe/europe';
 import { formFactor, processDayFinances } from '../finance/finance';
-import { internationalBreak, winterTournament } from '../intl/intl';
+import { internationalBreak } from '../intl/intl';
 import { fatigueMultiplier, injuryMultiplier, practiseFormation, recoveryBonus, trainFirstTeams, unitBoost } from '../training/training';
 import { SEASON_DAYS } from '../leagues/leagues';
 import { cpuMarketDay } from '../market/cpu';
 import { matchTactics, sideFromTactics, withCoach } from '../match/prepare';
 import { coachInjury, coachRecovery, styleFatigue, teamCoach } from '../coach/coach';
 import { cpuCoachReview, recordCoachResult } from '../coach/market';
-import { advanceCups, cupMatchMoney, isCupComp, settleCupTie } from '../cup/cup';
+import { advanceCups, cupMatchMoney, isCupComp } from '../cup/cup';
 import { checkCelebrations } from '../season/review';
 import { quickSimulateMatch } from '../match/quick';
 import { simulateMatch } from '../match/simulate';
 import { Rng } from '../rng';
-import type { Fixture, GameState, MatchResult, Player, PlayerMatchLine, PlayerSeasonStats, StandingRow } from '../types';
+import { BOX_KEYS, type Fixture, type GameState, type MatchResult, type Player, type PlayerMatchLine, type PlayerSeasonStats, type StandingRow } from '../types';
 import { trainAcademies } from '../youth/academy';
 import { squadOf, teamCompetition } from './game';
+import { advancePlayoffs, isPlayoffComp, playoffMatchMoney } from './playoffs';
+import { emptyBox } from './stats';
 import { computeStandings } from './standings';
 
 /** Competition the user's club plays in this season. */
@@ -72,9 +74,9 @@ export function nextDay(state: GameState): number | null {
   return min;
 }
 
-/** True for league competitions (not cups or European competitions). */
+/** True for league regular seasons (not playoffs, cups or European competitions). */
 export function isLeagueComp(competitionId: string): boolean {
-  return !isEuroComp(competitionId) && !isCupComp(competitionId);
+  return !isEuroComp(competitionId) && !isCupComp(competitionId) && !isPlayoffComp(competitionId);
 }
 
 /** Per-fixture RNG: results do not depend on the order matches are simulated. */
@@ -85,23 +87,7 @@ function fixtureRng(state: GameState, f: Fixture): Rng {
 function statLine(p: Player, season: number, competitionId: string, teamId: number): PlayerSeasonStats {
   let s = p.stats.find((x) => x.season === season && x.competitionId === competitionId && x.teamId === teamId);
   if (!s) {
-    s = {
-      season,
-      competitionId,
-      teamId,
-      appearances: 0,
-      starts: 0,
-      minutes: 0,
-      goals: 0,
-      assists: 0,
-      shots: 0,
-      yellowCards: 0,
-      redCards: 0,
-      cleanSheets: 0,
-      goalsConceded: 0,
-      saves: 0,
-      ratingSum: 0,
-    };
+    s = { season, competitionId, teamId, appearances: 0, starts: 0, ratingSum: 0, ...emptyBox() };
     p.stats.push(s);
   }
   return s;
@@ -111,34 +97,21 @@ function addLine(p: Player, line: PlayerMatchLine, result: MatchResult): void {
   const s = statLine(p, result.season, result.competitionId, line.teamId);
   s.appearances++;
   if (line.started) s.starts++;
-  s.minutes += line.minutes;
-  s.goals += line.goals;
-  s.assists += line.assists;
-  s.shots += line.shots;
-  s.yellowCards += line.yellow;
-  s.redCards += line.red;
-  s.saves += line.saves;
+  for (const k of BOX_KEYS) s[k] += line[k];
   s.ratingSum += line.rating;
-  if (line.role === 'POR') {
-    s.goalsConceded += line.goalsConceded;
-    if (line.goalsConceded === 0 && line.minutes >= 60) s.cleanSheets++;
-  }
 }
 
 /** Fitness cost of a match for one player. */
 export function matchFatigue(p: Player, minutes: number): number {
   const relief = Math.max(0, Math.min(0.6, (p.attrs.stamina - 50) * FATIGUE.physicalRelief));
-  const roleFactor = p.role === 'POR' ? FATIGUE.goalkeeperFactor : 1;
-  return (FATIGUE.matchCost * (1 - relief) * roleFactor * minutes) / 90;
+  return (FATIGUE.matchCost * (1 - relief) * minutes) / 40;
 }
 
 /** Applies one match result to fixture, results archive and players. */
-export function applyResult(state: GameState, fixture: Fixture, result: MatchResult, rng: Rng, keepReport = true): void {
-  fixture.result = { homeGoals: result.homeGoals, awayGoals: result.awayGoals };
+export function applyResult(state: GameState, fixture: Fixture, result: MatchResult, keepReport = true): void {
+  fixture.result = { homeScore: result.homeScore, awayScore: result.awayScore, ...(result.ot ? { ot: result.ot } : {}) };
   // Detailed reports are kept for the user's matches and league only (they are large).
   if (keepReport) state.results[fixture.id] = result;
-  // European competitions have their own disciplinary count: yellow cards do not add up with the league ones.
-  const euro = isEuroComp(fixture.competitionId);
 
   for (const line of result.players) {
     const p = state.players[line.playerId];
@@ -146,24 +119,16 @@ export function applyResult(state: GameState, fixture: Fixture, result: MatchRes
     addLine(p, line, result);
     const team = state.teams[line.teamId];
     p.fitness = Math.max(0, p.fitness - matchFatigue(p, line.minutes) * fatigueMultiplier(team) * styleFatigue(team?.tactics.style));
-
-    // Discipline: a red card means a ban (one match for a second yellow);
-    // otherwise yellow cards accumulate towards a one-match ban.
-    if (line.red > 0) {
-      const secondYellow = result.events.some((e) => e.type === 'red' && e.playerId === p.id && e.secondYellow);
-      p.suspension += secondYellow ? 1 : rng.int(MATCH.redBanMatches[0], MATCH.redBanMatches[1]);
-    } else if (line.yellow > 0 && !euro) {
-      p.yellowAccum += line.yellow;
-      if (p.yellowAccum >= MATCH.yellowsForBan) {
-        p.yellowAccum -= MATCH.yellowsForBan;
-        p.suspension += 1;
-      }
-    }
   }
   for (const e of result.events) {
-    if (e.type !== 'injury' || !e.injury) continue;
     const p = state.players[e.playerId];
     if (!p) continue;
+    // Ejection: a ban for the next game(s); unsportsmanlike fouls are counted.
+    if (e.type === 'ejection') {
+      p.suspension += MATCH.ejectionBan;
+      p.yellowAccum++;
+    }
+    if (e.type !== 'injury' || !e.injury) continue;
     // Keep the longer injury if a player was already hurt (cannot normally happen).
     if (!p.injury || p.injury.matchesRemaining < e.injury.matchesRemaining) p.injury = { ...e.injury };
   }
@@ -219,12 +184,13 @@ export function playDay(state: GameState): number | null {
   const userId = state.meta.userTeamId;
   const userComp = userCompetition(state);
   // League matchdays are whole numbers; x.5 days are midweek European nights.
-  const leagueDay = Number.isInteger(day);
+  // After the regular season (day > SEASON_DAYS) whole days are playoff days.
+  const leagueDay = Number.isInteger(day) && day <= SEASON_DAYS;
   // The user's league and every match of the user's club get the full engine and a report.
   const detailed = (f: Fixture) => f.competitionId === userComp || f.homeId === userId || f.awayId === userId;
 
   // 1. Pick lineups and simulate (on the state as it is before the day).
-  const played: { fixture: Fixture; result: MatchResult; rng: Rng }[] = [];
+  const played: { fixture: Fixture; result: MatchResult }[] = [];
   const teamsPlayed = new Set<number>();
   for (const f of fixtures) {
     const sides = [f.homeId, f.awayId].map((teamId) => {
@@ -240,27 +206,26 @@ export function playDay(state: GameState): number | null {
     const rng = fixtureRng(state, f);
     const ctx = { fixtureId: f.id, competitionId: f.competitionId, season: f.season, round: f.round, neutral: f.neutral };
     const result = detailed(f) ? simulateMatch(sides[0], sides[1], rng, ctx) : quickSimulateMatch(sides[0], sides[1], rng, ctx);
-    played.push({ fixture: f, result, rng });
+    played.push({ fixture: f, result });
   }
 
   // 2. Time passes (injuries heal, bans served).
   passRound(state, teamsPlayed);
 
   // 3. Consequences of the new matches (stats, fatigue, new injuries and bans).
-  for (const { fixture, result, rng } of played) {
-    applyResult(state, fixture, result, rng, detailed(fixture));
-    settleTie(state, fixture);
-    settleCupTie(state, fixture);
-    if (isLeagueComp(fixture.competitionId)) {
-      const h = result.homeGoals;
-      const a = result.awayGoals;
-      recordCoachResult(state, fixture.homeId, h > a ? 3 : h === a ? 1 : 0);
-      recordCoachResult(state, fixture.awayId, a > h ? 3 : h === a ? 1 : 0);
+  for (const { fixture, result } of played) {
+    applyResult(state, fixture, result, detailed(fixture));
+    if (isLeagueComp(fixture.competitionId) || isPlayoffComp(fixture.competitionId)) {
+      const homeWon = result.homeScore > result.awayScore;
+      // Coach records: one point per win.
+      recordCoachResult(state, fixture.homeId, homeWon ? 1 : 0);
+      recordCoachResult(state, fixture.awayId, homeWon ? 0 : 1);
     }
   }
-  // European competitions: next knockout rounds once a round is over.
-  if (!leagueDay || played.some((x) => isEuroComp(x.fixture.competitionId))) advanceEurope(state);
-  if (played.some((x) => isCupComp(x.fixture.competitionId))) advanceCups(state);
+  // European competitions, cups and playoffs: next series games and rounds.
+  advanceEurope(state);
+  advanceCups(state);
+  advancePlayoffs(state);
 
   // 4. Money: gate receipts for home teams, merchandising, TV, sponsors, wages, costs (league days);
   //    European prize money and gates.
@@ -273,9 +238,10 @@ export function playDay(state: GameState): number | null {
   for (const { fixture } of played) {
     euroMatchMoney(state, fixture, formOf);
     cupMatchMoney(state, fixture, formOf);
+    playoffMatchMoney(state, fixture, formOf);
   }
 
-  // 5. Training sessions (academies and first teams), international breaks, Africa Cup.
+  // 5. Training sessions (academies and first teams), international windows.
   if (leagueDay && day % TRAINING.everyRounds === 0) {
     const sessions = Math.max(1, Math.floor(SEASON_DAYS / TRAINING.everyRounds));
     trainAcademies(state, Rng.fromSeed(`${state.meta.seed}:training:${state.meta.season}:${day}`), sessions);
@@ -283,7 +249,6 @@ export function playDay(state: GameState): number | null {
   }
   if (leagueDay) {
     internationalBreak(state, day);
-    winterTournament(state, day);
     // CPU clubs well below expectations may change coach.
     cpuCoachReview(state, day);
   }

@@ -27,6 +27,7 @@ import type { UnitBoost } from '../match/simulate';
 import { roundMoney } from '../ratings';
 import type { Rng } from '../rng';
 import {
+  ATTRIBUTE_KEYS,
   COACH_ATTRIBUTE_KEYS,
   COACH_STYLES,
   type AttributeKey,
@@ -42,11 +43,11 @@ import {
 
 export const STYLE_LABEL: Record<CoachStyle, string> = {
   equilibrato: 'Equilibrato',
-  offensivo: 'Offensivo',
+  perimetro: 'Gioco perimetrale',
+  interno: 'Gioco interno',
   difensivo: 'Difensivo',
-  possesso: 'Possesso palla',
-  contropiede: 'Contropiede',
-  pressing: 'Pressing alto',
+  transizione: 'Transizione',
+  pressing: 'Pressing a tutto campo',
 };
 
 export const COACH_ATTRIBUTE_LABEL: Record<CoachAttributeKey, string> = {
@@ -224,22 +225,20 @@ export function ensureCoaches(state: GameState, rng: Rng, keepFormations = false
 // Tactical choices
 // ---------------------------------------------------------------------------
 
-const OUTFIELD_ATTRS: AttributeKey[] = [
-  'pace', 'stamina', 'strength', 'finishing', 'longShots', 'heading', 'passing', 'vision', 'crossing', 'dribbling', 'ballControl', 'tackling', 'marking', 'positioning', 'composure',
-];
+const ALL_ATTRS: readonly AttributeKey[] = ATTRIBUTE_KEYS;
 
 /** How well a group of players suits a style, 0-1. */
 export function styleFit(style: CoachStyle, players: readonly Player[]): number {
   if (style === 'equilibrato') return COACH.balancedFit;
-  const outfield = players.filter((p) => p.position !== 'GK');
+  const outfield = players;
   if (outfield.length === 0) return 0.5;
   let all = 0;
   let own = 0;
   const keys = COACH.styleAttrs[style];
   for (const p of outfield) {
     let a = 0;
-    for (const k of OUTFIELD_ATTRS) a += p.attrs[k];
-    all += a / OUTFIELD_ATTRS.length;
+    for (const k of ALL_ATTRS) a += p.attrs[k];
+    all += a / ALL_ATTRS.length;
     let o = 0;
     for (const k of keys) o += p.attrs[k];
     own += o / keys.length;
@@ -305,14 +304,14 @@ export function coachPlan(state: GameState, teamId: number): Tactics {
 
 /** Match multipliers from the coach: quality (tactics, motivation) and style. */
 export function coachBoost(coach: Coach | null, style: CoachStyle | undefined, players: readonly Player[]): UnitBoost {
-  if (!coach) return { attack: 1, midfield: 1, defense: 1 };
+  if (!coach) return { attack: 1, defense: 1, rebound: 1 };
   const quality = 0.7 * coach.attrs.tactics + 0.3 * coach.attrs.motivation;
   const q = 1 + COACH.qualityImpact * (quality - 60);
   const s = style ?? coach.style;
   const vec = COACH.styles[s];
   const strength = 0.4 + 0.6 * styleFit(s, players);
   const f = (x: number) => q * (1 + (x - 1) * strength);
-  return { attack: f(vec.attack), midfield: f(vec.midfield), defense: f(vec.defense) };
+  return { attack: f(vec.attack), defense: f(vec.defense), rebound: f(vec.rebound) };
 }
 
 /** Extra fitness recovered per day (preparazione atletica). */
@@ -337,7 +336,7 @@ export function coachGrowth(coach: Coach | null): number {
 
 /** Fatigue multiplier of the style played. */
 export function styleFatigue(style: CoachStyle | undefined): number {
-  return style === 'pressing' ? COACH.pressingFatigue : 1;
+  return style === 'pressing' || style === 'transizione' ? COACH.pressingFatigue : 1;
 }
 
 /** Number of formation slots (sanity helper for the UI). */

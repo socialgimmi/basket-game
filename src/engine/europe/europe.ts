@@ -1,18 +1,26 @@
 /**
- * European club competitions on the real model (2024/25 onwards).
+ * European club competitions on the model of the real ones (generic names).
  *
- *   league phase (36 clubs, 8 matches each, single table)
- *     1-8  → round of 16
- *     9-24 → knockout play-off (two legs) → round of 16
- *     25-36 eliminated
- *   round of 16, quarter-finals, semi-finals: two legs (aggregate, then penalties)
- *   final: one match at a neutral venue
+ *  Eurolega (el), 18 licensed clubs:
+ *    regular season, double round robin (34 rounds, midweek nights)
+ *    1-6 → playoffs; 7-10 → play-in (7v8: winner seed 7; 9v10: loser out;
+ *    loser 7v8 v winner 9v10 for seed 8)
+ *    playoffs best of 5 (2-2-1, home court to the better seed): 1v8, 4v5, 2v7, 3v6
+ *    Final Four on neutral ground: semi-finals, final and third-place game
  *
- * Clubs qualify through last season's league position (places per country in
- * config EUROPE.allocation); the holders of the top two trophies play the
- * top competition. European nights are midweek days (x.5) of the shared
- * calendar. Money: participation fee, results, rounds reached, ranking share
- * and gate receipts (see EUROPE.prizes).
+ *  Eurocoppa (ec), 20 clubs: two groups of 10 (double round robin), the first
+ *    8 of each group to single-game eighth-finals, quarter-finals and
+ *    semi-finals (hosted by the better seed), best-of-3 final.
+ *
+ *  Champions (bcl), 32 clubs: eight groups of 4 (double round robin), the
+ *    first two to best-of-3 eighth-finals and quarter-finals, then a Final
+ *    Four on neutral ground.
+ *
+ * Eurolega places go to licensed clubs (the biggest clubs of each country,
+ * per EUROPE.allocation) plus the last Eurocoppa winner; the other two
+ * competitions take the next clubs of last season's tables. European nights
+ * are midweek days (x.5) of the shared calendar; series games are created
+ * one at a time.
  *
  * These functions MUTATE the state they receive.
  */
@@ -20,6 +28,8 @@
 import { EUROPE } from '../config';
 import { attendance, formFactor, ticketDemand } from '../finance/finance';
 import { LEAGUES } from '../leagues/leagues';
+import { buildFixtures, roundRobin } from '../league/schedule';
+import { nextGameSides, seriesStatus, type SeriesStatus } from '../league/series';
 import { computeStandings } from '../league/standings';
 import { Rng } from '../rng';
 import type { EuroStage, EuroSummary, Fixture, GameState, PlayoffTie, StandingRow, Team } from '../types';
@@ -34,9 +44,9 @@ export interface EuroCompDef {
 
 /** Names evoke the real competitions without using their trademarks. */
 export const EURO_COMPS: readonly EuroCompDef[] = [
-  { id: 'ucl', name: 'Coppa dei Campioni', short: 'Campioni', color: '#1d3a8a' },
-  { id: 'uel', name: 'Coppa Europa', short: 'Europa', color: '#e66a00' },
-  { id: 'uecl', name: 'Coppa Conference', short: 'Conference', color: '#1a9a55' },
+  { id: 'el', name: 'Eurolega', short: 'Eurolega', color: '#e05a00' },
+  { id: 'ec', name: 'Eurocoppa', short: 'Eurocoppa', color: '#1d5fa8' },
+  { id: 'bcl', name: 'Champions di basket', short: 'Champions', color: '#2b2b52' },
 ];
 export const EURO_BY_ID: Record<string, EuroCompDef> = Object.fromEntries(EURO_COMPS.map((c) => [c.id, c]));
 
@@ -45,8 +55,8 @@ export function isEuroComp(competitionId: string): boolean {
 }
 
 export const STAGE_LABEL: Record<EuroStage | 'w', string> = {
-  lp: 'Fase campionato',
-  po: 'Spareggi',
+  lp: 'Stagione regolare',
+  pi: 'Play-in',
   r16: 'Ottavi',
   qf: 'Quarti',
   sf: 'Semifinali',
@@ -54,16 +64,80 @@ export const STAGE_LABEL: Record<EuroStage | 'w', string> = {
   w: 'Vincitrice',
 };
 
-const KO_STAGES: readonly EuroStage[] = ['po', 'r16', 'qf', 'sf', 'f'];
-const STAGE_TIES: Record<string, number> = { po: 8, r16: 8, qf: 4, sf: 2, f: 1 };
-/** Round number shown in calendars: league phase 1-8, then 9-17. */
-const STAGE_FIRST_ROUND: Record<EuroStage, number> = { lp: 1, po: 9, r16: 11, qf: 13, sf: 15, f: 17 };
+// ---------------------------------------------------------------------------
+// Formats
+// ---------------------------------------------------------------------------
+
+interface KoStage {
+  stage: EuroStage;
+  ties: number;
+  bestOf: number;
+  /** Day of each game of the series. */
+  days: number[];
+  neutral?: boolean;
+}
+
+export interface EuroFormat {
+  size: number;
+  groups: number;
+  /** Day of each regular-season / group round. */
+  lpDays: number[];
+  /** Places to the knockout rounds per group. */
+  qualifiers: number;
+  playIn?: { days: [number, number] };
+  ko: KoStage[];
+  /** Final Four: a third-place game is played with the final. */
+  thirdPlace?: boolean;
+}
+
+export const EURO_FORMATS: Record<string, EuroFormat> = {
+  el: {
+    size: 18,
+    groups: 1,
+    lpDays: Array.from({ length: 34 }, (_, r) => r + 0.5),
+    qualifiers: 6,
+    playIn: { days: [34.5, 35.5] },
+    ko: [
+      { stage: 'qf', ties: 4, bestOf: 5, days: [36.5, 37.5, 38.5, 39.5, 40.5] },
+      { stage: 'sf', ties: 2, bestOf: 1, days: [41.5], neutral: true },
+      { stage: 'f', ties: 1, bestOf: 1, days: [42.5], neutral: true },
+    ],
+    thirdPlace: true,
+  },
+  ec: {
+    size: 20,
+    groups: 2,
+    lpDays: Array.from({ length: 18 }, (_, r) => Math.floor(r * 1.8) + 0.5),
+    qualifiers: 8,
+    ko: [
+      { stage: 'r16', ties: 8, bestOf: 1, days: [34.5] },
+      { stage: 'qf', ties: 4, bestOf: 1, days: [35.5] },
+      { stage: 'sf', ties: 2, bestOf: 1, days: [36.5] },
+      { stage: 'f', ties: 1, bestOf: 3, days: [38.5, 39.5, 40.5] },
+    ],
+  },
+  bcl: {
+    size: 32,
+    groups: 8,
+    lpDays: [2.5, 5.5, 8.5, 11.5, 14.5, 17.5],
+    qualifiers: 2,
+    ko: [
+      { stage: 'r16', ties: 8, bestOf: 3, days: [22.5, 24.5, 26.5] },
+      { stage: 'qf', ties: 4, bestOf: 3, days: [29.5, 31.5, 33.5] },
+      { stage: 'sf', ties: 2, bestOf: 1, days: [36.5], neutral: true },
+      { stage: 'f', ties: 1, bestOf: 1, days: [37.5], neutral: true },
+    ],
+    thirdPlace: true,
+  },
+};
+
+const STAGE_ORDER: Record<EuroStage, number> = { lp: 0, pi: 1, r16: 2, qf: 3, sf: 4, f: 5 };
 
 // ---------------------------------------------------------------------------
 // Coefficients and qualification
 // ---------------------------------------------------------------------------
 
-/** Club coefficient: European points of the last five seasons (reputation breaks ties). */
+/** Club coefficient: European points of the last five seasons. */
 export function clubCoefficient(team: Team): number {
   return (team.record ?? []).slice(-5).reduce((s, r) => s + (r.euro?.points ?? 0), 0);
 }
@@ -78,13 +152,18 @@ function seedOrder(state: GameState, ids: number[]): number[] {
 
 /**
  * Top-flight clubs of a country in qualification order: last season's final
- * table, then clubs that were not in it (promoted) by reputation.
+ * table (the champion first), then clubs that were not in it by reputation.
  */
 function countryOrder(state: GameState, leagueId: string, season: number): number[] {
   const current = state.teams.filter((t) => t.leagueId === leagueId);
   const inLeague = new Set(current.map((t) => t.id));
   const last = state.history.find((h) => h.season === season - 1 && h.competitionId === leagueId);
   const fromTable = last ? last.table.map((r) => r.teamId).filter((id) => inLeague.has(id)) : [];
+  const champ = last?.awards?.championId;
+  if (champ !== undefined && fromTable.includes(champ)) {
+    fromTable.splice(fromTable.indexOf(champ), 1);
+    fromTable.unshift(champ);
+  }
   const seen = new Set(fromTable);
   const rest = current
     .filter((t) => !seen.has(t.id))
@@ -93,7 +172,7 @@ function countryOrder(state: GameState, leagueId: string, season: number): numbe
   return [...fromTable, ...rest];
 }
 
-/** Holders of a European trophy won last season. */
+/** Winner of a European competition last season. */
 function holder(state: GameState, compId: string, season: number): number | null {
   return state.europe.find((e) => e.season === season - 1 && e.compId === compId)?.winnerId ?? null;
 }
@@ -102,92 +181,63 @@ function holder(state: GameState, compId: string, season: number): number | null
 export function qualifyEurope(state: GameState, season: number): Map<string, number[]> {
   const out = new Map<string, number[]>();
   const tops = LEAGUES.filter((l) => l.level === 1 && state.teams.some((t) => t.leagueId === l.id));
-  const lists: Record<string, number[]> = { ucl: [], uel: [], uecl: [] };
+  const topIds = new Set(state.teams.filter((t) => tops.some((l) => l.id === t.leagueId)).map((t) => t.id));
+  const lists: Record<string, number[]> = { el: [], ec: [], bcl: [] };
+  // Eurolega licences: the biggest clubs of each country (base reputation).
   for (const league of tops) {
-    const order = countryOrder(state, league.id, season);
-    let i = 0;
-    const country: Record<string, number[]> = {};
-    for (const comp of EURO_COMPS) {
-      const n = EUROPE.allocation[comp.id][league.country] ?? 0;
-      country[comp.id] = order.slice(i, i + n);
-      i += n;
-    }
-    // The national cup winner plays the second competition (if not already in the top one):
-    // the places below move down one step, the last one is lost.
-    const cupWinner = state.cups?.find((c) => c.season === season - 1 && c.country === league.country)?.winnerId ?? null;
-    if (cupWinner !== null && state.teams[cupWinner]?.leagueId === league.id && !country.ucl.includes(cupWinner) && !country.uel.includes(cupWinner) && country.uel.length > 0) {
-      const rest = [...country.uel, ...country.uecl].filter((x) => x !== cupWinner);
-      const nUel = country.uel.length;
-      const nUecl = country.uecl.length;
-      country.uel = [cupWinner, ...rest.slice(0, nUel - 1)];
-      country.uecl = rest.slice(nUel - 1, nUel - 1 + nUecl);
-    }
-    for (const comp of EURO_COMPS) lists[comp.id].push(...country[comp.id]);
+    const n = EUROPE.allocation.el[league.country] ?? 0;
+    const clubs = state.teams
+      .filter((t) => t.leagueId === league.id)
+      .sort((a, b) => b.baseReputation - a.baseReputation || a.id - b.id)
+      .slice(0, n)
+      .map((t) => t.id);
+    lists.el.push(...clubs);
   }
-  // Trophy holders play the top competition: everyone below them moves down one place.
-  for (const champ of [holder(state, 'ucl', season), holder(state, 'uel', season)]) {
-    if (champ === null || !state.teams[champ] || lists.ucl.includes(champ)) continue;
-    if (!tops.some((l) => l.id === state.teams[champ].leagueId)) continue; // relegated holders do not defend
-    for (const id of EURO_COMPS.map((c) => c.id)) lists[id] = lists[id].filter((x) => x !== champ);
-    lists.ucl.unshift(champ);
-    bumpDown(state, lists, 'ucl', 'uel');
-    bumpDown(state, lists, 'uel', 'uecl');
-    if (lists.uecl.length > EUROPE.teams) lists.uecl = seedOrder(state, lists.uecl).slice(0, EUROPE.teams);
+  // Wildcard: last Eurocoppa winner, instead of the smallest licensed club.
+  const ecWinner = holder(state, 'ec', season);
+  if (ecWinner !== null && topIds.has(ecWinner) && !lists.el.includes(ecWinner) && lists.el.length >= EURO_FORMATS.el.size) {
+    const weakest = [...lists.el].sort((a, b) => state.teams[a].baseReputation - state.teams[b].baseReputation || b - a)[0];
+    lists.el = lists.el.filter((x) => x !== weakest);
+    lists.el.push(ecWinner);
+  }
+  const taken = new Set(lists.el);
+  for (const league of tops) {
+    const order = countryOrder(state, league.id, season).filter((id) => !taken.has(id));
+    const nEc = EUROPE.allocation.ec[league.country] ?? 0;
+    const nBcl = EUROPE.allocation.bcl[league.country] ?? 0;
+    lists.ec.push(...order.slice(0, nEc));
+    lists.bcl.push(...order.slice(nEc, nEc + nBcl));
   }
   for (const comp of EURO_COMPS) {
-    if (lists[comp.id].length === EUROPE.teams) out.set(comp.id, lists[comp.id]);
+    const size = EURO_FORMATS[comp.id].size;
+    if (lists[comp.id].length === size) out.set(comp.id, lists[comp.id]);
   }
   return out;
-}
-
-/** Moves the weakest qualifier of an over-full competition to the next one. */
-function bumpDown(state: GameState, lists: Record<string, number[]>, from: string, to: string): void {
-  if (lists[from].length <= EUROPE.teams) return;
-  const weakest = seedOrder(state, lists[from]).at(-1)!;
-  lists[from] = lists[from].filter((x) => x !== weakest);
-  lists[to].unshift(weakest);
 }
 
 // ---------------------------------------------------------------------------
 // Scheduling
 // ---------------------------------------------------------------------------
 
-/**
- * Eight league-phase rounds for 36 clubs: rounds of a circle-method round
- * robin on a seeded order (strong and weak clubs alternate, so everyone
- * meets a mix of pots), avoiding clubs of the same country.
- */
-function leaguePhasePairings(state: GameState, ids: number[], rng: Rng): { round: number; homeId: number; awayId: number }[] {
+/** Splits clubs in groups by pots (seeded), avoiding two clubs of the same country where possible. */
+function drawGroups(state: GameState, ids: number[], groups: number, rng: Rng): number[][] {
   const country = (id: number) => LEAGUES.find((l) => l.id === state.teams[id].leagueId)?.country ?? '';
-  let best: { round: number; homeId: number; awayId: number }[] = [];
+  const seeded = seedOrder(state, ids);
+  const size = ids.length / groups;
+  let best: number[][] = [];
   let bestScore = Infinity;
-  const pots = [0, 1, 2, 3].map((k) => seedOrder(state, ids).slice(k * 9, k * 9 + 9));
-  for (let attempt = 0; attempt < 120; attempt++) {
-    // Interleave the pots (shuffled inside) so each rotation mixes them.
-    const shuffled = pots.map((p) => rng.shuffle(p));
-    const order: number[] = [];
-    for (let i = 0; i < 9; i++) for (const p of shuffled) order.push(p[i]);
-    const n = order.length;
-    const fixed = order[0];
-    const rot = order.slice(1);
-    const out: { round: number; homeId: number; awayId: number }[] = [];
-    // Use rounds spread over the whole rotation, so the opponents vary in strength.
-    const rounds = [0, 4, 8, 13, 17, 21, 26, 30];
-    let r = 0;
-    for (let k = 0; k < n - 1 && out.length < (n / 2) * rounds.length; k++) {
-      if (rounds.includes(k)) {
-        const current = [fixed, ...rot];
-        for (let i = 0; i < n / 2; i++) {
-          const a = current[i];
-          const b = current[n - 1 - i];
-          const aHome = (i + r) % 2 === 0;
-          out.push({ round: r + 1, homeId: aHome ? a : b, awayId: aHome ? b : a });
-        }
-        r++;
-      }
-      rot.unshift(rot.pop()!);
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const out: number[][] = Array.from({ length: groups }, () => []);
+    for (let pot = 0; pot < size; pot++) {
+      const potIds = rng.shuffle(seeded.slice(pot * groups, pot * groups + groups));
+      // Snake order so the groups stay balanced.
+      potIds.forEach((id, k) => out[pot % 2 === 0 ? k : groups - 1 - k].push(id));
     }
-    const score = out.filter((p) => country(p.homeId) === country(p.awayId)).length;
+    let score = 0;
+    for (const g of out) {
+      const cs = g.map(country);
+      score += cs.length - new Set(cs).size;
+    }
     if (score < bestScore) {
       best = out;
       bestScore = score;
@@ -197,228 +247,257 @@ function leaguePhasePairings(state: GameState, ids: number[], rng: Rng): { round
   return best;
 }
 
-/** Creates this season's European competitions and their league-phase fixtures. Returns the next free fixture id. */
+/** Creates this season's European competitions and their regular-season / group fixtures. Returns the next free fixture id. */
 export function scheduleEurope(state: GameState, season: number, firstId: number): number {
   let nextId = firstId;
   const qualified = qualifyEurope(state, season);
   for (const comp of EURO_COMPS) {
     const ids = qualified.get(comp.id);
     if (!ids) continue;
-    state.competitions.push({ id: comp.id, name: comp.name, type: 'europe', season, teamIds: ids });
+    const fmt = EURO_FORMATS[comp.id];
     const rng = Rng.fromSeed(`${state.meta.seed}:europe:${season}:${comp.id}`);
-    for (const p of leaguePhasePairings(state, ids, rng)) {
-      state.fixtures.push({
-        id: nextId++,
-        competitionId: comp.id,
-        season,
-        round: p.round,
-        day: EUROPE.days.lp[p.round - 1],
-        homeId: p.homeId,
-        awayId: p.awayId,
-        result: null,
-        stage: 'lp',
-      });
-    }
+    const groups = fmt.groups > 1 ? drawGroups(state, ids, fmt.groups, rng) : [ids];
+    state.competitions.push({ id: comp.id, name: comp.name, type: 'europe', season, teamIds: ids, ...(fmt.groups > 1 ? { groups } : {}) });
+    groups.forEach((g, gi) => {
+      const fixtures = buildFixtures(roundRobin(g, rng, 2), comp.id, season, nextId, (r) => fmt.lpDays[r - 1]);
+      for (const f of fixtures) {
+        f.stage = 'lp';
+        if (fmt.groups > 1) f.group = gi;
+      }
+      nextId += fixtures.length;
+      state.fixtures.push(...fixtures);
+    });
     // Participation fee.
-    for (const id of ids) payUefa(state, id, EUROPE.prizes[comp.id].start);
+    for (const id of ids) payEuro(state, id, EUROPE.prizes[comp.id].start);
   }
   return nextId;
 }
 
-function payUefa(state: GameState, teamId: number, amount: number): void {
+function payEuro(state: GameState, teamId: number, amount: number): void {
   const f = state.teams[teamId].finances;
   f.cash += amount;
   f.ledger.uefa = (f.ledger.uefa ?? 0) + amount;
 }
 
 // ---------------------------------------------------------------------------
-// Tables, ties and progression
+// Tables, series and progression
 // ---------------------------------------------------------------------------
 
 export function euroFixtures(state: GameState, compId: string, season = state.meta.season): Fixture[] {
   return state.fixtures.filter((f) => f.competitionId === compId && f.season === season);
 }
 
-/** League-phase table. */
-export function leaguePhaseTable(state: GameState, compId: string, season = state.meta.season): StandingRow[] {
+/** Regular-season table, or the table of one group. */
+export function leaguePhaseTable(state: GameState, compId: string, season = state.meta.season, group?: number): StandingRow[] {
   return computeStandings(
     state.teams,
-    state.fixtures.filter((f) => f.stage === 'lp'),
+    state.fixtures.filter((f) => f.stage === 'lp' && f.competitionId === compId && f.season === season),
     compId,
     season,
+    group,
   );
 }
 
+/** Group tables of a competition with groups (empty for a single table). */
+export function groupTables(state: GameState, compId: string, season = state.meta.season): StandingRow[][] {
+  const comp = state.competitions.find((c) => c.id === compId && c.season === season);
+  if (!comp?.groups) return [];
+  return comp.groups.map((_, g) => leaguePhaseTable(state, compId, season, g));
+}
+
+export interface EuroSeries {
+  stage: EuroStage;
+  tie: number;
+  status: SeriesStatus;
+  games: Fixture[];
+  neutral: boolean;
+  /** Day of each possible game. */
+  days: number[];
+}
+
+/** Knockout series of a competition (play-in included), in bracket order; later rounds appear once known. */
+export function euroSeries(state: GameState, compId: string, season = state.meta.season): EuroSeries[] {
+  const fmt = EURO_FORMATS[compId];
+  const comp = state.competitions.find((c) => c.id === compId && c.season === season);
+  if (!fmt || !comp) return [];
+  const fixtures = euroFixtures(state, compId, season);
+  const lp = fixtures.filter((f) => f.stage === 'lp');
+  if (!lp.length || lp.some((f) => !f.result)) return [];
+  const out: EuroSeries[] = [];
+  const gamesOf = (stage: EuroStage, tie: number) => fixtures.filter((f) => f.stage === stage && f.tie === tie).sort((a, b) => (a.leg ?? 0) - (b.leg ?? 0));
+  const make = (stage: EuroStage, tie: number, a: number, b: number, bestOf: number, days: number[], neutral = false): EuroSeries => {
+    const games = gamesOf(stage, tie);
+    return { stage, tie, status: seriesStatus(games, a, b, bestOf), games, neutral, days };
+  };
+  const sorted = () => out.sort((x, y) => STAGE_ORDER[x.stage] - STAGE_ORDER[y.stage] || x.tie - y.tie);
+
+  // Seeds: rank in the table (single table) or group rank then record (groups).
+  let seeds: number[];
+  let firstPairs: [number, number][];
+  if (fmt.groups === 1) {
+    const table = leaguePhaseTable(state, compId, season).map((r) => r.teamId);
+    seeds = table;
+    if (fmt.playIn) {
+      const [d1, d2] = fmt.playIn.days;
+      const p0 = make('pi', 0, table[6], table[7], 1, [d1]);
+      const p1 = make('pi', 1, table[8], table[9], 1, [d1]);
+      out.push(p0, p1);
+      if (p0.status.loser === null || p1.status.winner === null) return sorted();
+      const p2 = make('pi', 2, p0.status.loser, p1.status.winner, 1, [d2]);
+      out.push(p2);
+      if (p2.status.winner === null) return sorted();
+      seeds = [...table.slice(0, 6), p0.status.winner!, p2.status.winner];
+    }
+    firstPairs = [
+      [seeds[0], seeds[7]],
+      [seeds[3], seeds[4]],
+      [seeds[1], seeds[6]],
+      [seeds[2], seeds[5]],
+    ];
+  } else {
+    const tables = groupTables(state, compId, season);
+    const ranked: { id: number; rank: number; row: StandingRow }[] = [];
+    tables.forEach((t) => t.slice(0, fmt.qualifiers).forEach((row, rank) => ranked.push({ id: row.teamId, rank, row })));
+    ranked.sort(
+      (x, y) =>
+        x.rank - y.rank ||
+        y.row.won / Math.max(1, y.row.played) - x.row.won / Math.max(1, x.row.played) ||
+        y.row.pointsFor - y.row.pointsAgainst - (x.row.pointsFor - x.row.pointsAgainst) ||
+        x.id - y.id,
+    );
+    seeds = ranked.map((r) => r.id);
+    const at = (g: number, rank: number) => tables[g][rank].teamId;
+    if (fmt.groups === 2) {
+      // A1-B8, B4-A5, A2-B7, B3-A6, B1-A8, A4-B5, B2-A7, A3-B6.
+      firstPairs = [
+        [at(0, 0), at(1, 7)],
+        [at(1, 3), at(0, 4)],
+        [at(0, 1), at(1, 6)],
+        [at(1, 2), at(0, 5)],
+        [at(1, 0), at(0, 7)],
+        [at(0, 3), at(1, 4)],
+        [at(1, 1), at(0, 6)],
+        [at(0, 2), at(1, 5)],
+      ];
+    } else {
+      // Group winners meet the runners-up of the paired group: A1-B2, B1-A2, C1-D2...
+      firstPairs = [];
+      for (let g = 0; g < fmt.groups; g += 2) firstPairs.push([at(g, 0), at(g + 1, 1)], [at(g + 1, 0), at(g, 1)]);
+    }
+  }
+  const seedIdx = (id: number) => {
+    const i = seeds.indexOf(id);
+    return i < 0 ? 99 : i;
+  };
+  const order = (x: number, y: number): [number, number] => (seedIdx(x) <= seedIdx(y) ? [x, y] : [y, x]);
+
+  let pairs = firstPairs.map(([a, b]) => order(a, b));
+  for (const ko of fmt.ko) {
+    const round = pairs.map(([a, b], tie) => make(ko.stage, tie, a, b, ko.bestOf, ko.days, ko.neutral));
+    out.push(...round);
+    if (ko.stage === 'f') break;
+    if (round.some((s) => s.status.winner === null)) break;
+    if (ko.stage === 'sf' && fmt.thirdPlace) {
+      const last = fmt.ko[fmt.ko.length - 1];
+      out.push(make('f', 1, ...order(round[0].status.loser!, round[1].status.loser!), 1, last.days, last.neutral));
+    }
+    const next: [number, number][] = [];
+    for (let i = 0; i < round.length; i += 2) next.push(order(round[i].status.winner!, round[i + 1].status.winner!));
+    pairs = next;
+  }
+  return sorted();
+}
+
+/** Compact view of a series (archive and UI). */
 export interface TieState {
   stage: EuroStage;
   tie: number;
-  /** Team at home in the first leg (or "home" side of a final). */
   firstId: number;
   secondId: number;
   legs: Fixture[];
-  /** Aggregate goals [firstId, secondId] of the legs played. */
+  /** Series wins [firstId, secondId]. */
   aggregate: [number, number];
   done: boolean;
   winnerId: number | null;
 }
 
-export function tieState(fixtures: Fixture[], stage: EuroStage, tie: number): TieState | null {
-  const legs = fixtures.filter((f) => f.stage === stage && f.tie === tie).sort((a, b) => (a.leg ?? 1) - (b.leg ?? 1));
-  if (legs.length === 0) return null;
-  const firstId = legs[0].homeId;
-  const secondId = legs[0].awayId;
-  const agg: [number, number] = [0, 0];
-  for (const f of legs) {
-    if (!f.result) continue;
-    if (f.homeId === firstId) {
-      agg[0] += f.result.homeGoals;
-      agg[1] += f.result.awayGoals;
-    } else {
-      agg[0] += f.result.awayGoals;
-      agg[1] += f.result.homeGoals;
-    }
-  }
-  const done = legs.every((f) => f.result !== null);
-  let winnerId: number | null = null;
-  if (done) {
-    if (agg[0] !== agg[1]) winnerId = agg[0] > agg[1] ? firstId : secondId;
-    else {
-      const last = legs[legs.length - 1];
-      if (last.shootout) winnerId = last.shootout[0] > last.shootout[1] ? last.homeId : last.awayId;
-    }
-  }
-  return { stage, tie, firstId, secondId, legs, aggregate: agg, done, winnerId };
+export function tieState(state: GameState, compId: string, stage: EuroStage, tie: number, season = state.meta.season): TieState | null {
+  const s = euroSeries(state, compId, season).find((x) => x.stage === stage && x.tie === tie);
+  if (!s || !s.games.length) return null;
+  return {
+    stage,
+    tie,
+    firstId: s.status.a,
+    secondId: s.status.b,
+    legs: s.games,
+    aggregate: [s.status.winsA, s.status.winsB],
+    done: s.status.winner !== null,
+    winnerId: s.status.winner,
+  };
+}
+
+/** Stage-reached money (paid when the club's first game of the stage is created). */
+function stagePrize(compId: string, stage: EuroStage, tie: number): number {
+  if (stage === 'f' && tie === 1) return 0;
+  return EUROPE.prizes[compId][stage] ?? 0;
 }
 
 /**
- * A penalty shoot-out after a level tie (aggregate or one-off final): five
- * kicks each, then sudden death. Goalkeepers and takers are abstracted.
- */
-export function shootout(rng: Rng): [number, number] {
-  let a = 0;
-  let b = 0;
-  for (let i = 0; i < 5; i++) {
-    if (rng.chance(EUROPE.penaltyScore)) a++;
-    if (rng.chance(EUROPE.penaltyScore)) b++;
-  }
-  while (a === b) {
-    const x = rng.chance(EUROPE.penaltyScore);
-    const y = rng.chance(EUROPE.penaltyScore);
-    a += x ? 1 : 0;
-    b += y ? 1 : 0;
-  }
-  return [a, b];
-}
-
-/** After the deciding match of a tie is played: penalties if the aggregate is level. */
-export function settleTie(state: GameState, fixture: Fixture): void {
-  if (!fixture.stage || fixture.stage === 'lp' || fixture.leg === 1) return;
-  const t = tieState(euroFixtures(state, fixture.competitionId, fixture.season), fixture.stage, fixture.tie ?? 0);
-  if (!t || !t.done || t.winnerId !== null) return;
-  fixture.shootout = shootout(Rng.fromSeed(`${state.meta.seed}:pens:${fixture.season}:${fixture.id}`));
-}
-
-function stageComplete(fixtures: Fixture[], stage: EuroStage): boolean {
-  const fs = fixtures.filter((f) => f.stage === stage);
-  return fs.length > 0 && fs.every((f) => f.result !== null);
-}
-
-function stageExists(fixtures: Fixture[], stage: EuroStage): boolean {
-  return fixtures.some((f) => f.stage === stage);
-}
-
-function addTie(state: GameState, compId: string, stage: EuroStage, tie: number, firstId: number, secondId: number, nextId: () => number): void {
-  const days = EUROPE.days[stage];
-  const season = state.meta.season;
-  const base = STAGE_FIRST_ROUND[stage];
-  if (stage === 'f') {
-    state.fixtures.push({ id: nextId(), competitionId: compId, season, round: base, day: days[0], homeId: firstId, awayId: secondId, result: null, stage, tie, neutral: true });
-    return;
-  }
-  state.fixtures.push({ id: nextId(), competitionId: compId, season, round: base, day: days[0], homeId: firstId, awayId: secondId, result: null, stage, tie, leg: 1 });
-  state.fixtures.push({ id: nextId(), competitionId: compId, season, round: base + 1, day: days[1], homeId: secondId, awayId: firstId, result: null, stage, tie, leg: 2 });
-}
-
-/** League-phase position of a club (for home advantage in later rounds). */
-function seedPos(table: StandingRow[], id: number): number {
-  const i = table.findIndex((r) => r.teamId === id);
-  return i < 0 ? 99 : i;
-}
-
-/**
- * Creates the next knockout round of every European competition whose
- * current round is over, and pays the money for reaching it. Called after
- * every matchday.
+ * Creates the next games of open series of every European competition (and
+ * pays the money for reaching a stage, and the ranking share at the end of
+ * the regular season). Called after every matchday.
  */
 export function advanceEurope(state: GameState): void {
   const season = state.meta.season;
   let id = state.fixtures.reduce((m, f) => Math.max(m, f.id), 0) + 1;
-  const nextId = () => id++;
   for (const comp of state.competitions.filter((c) => c.season === season && c.type === 'europe')) {
     const fixtures = euroFixtures(state, comp.id, season);
-    const prizes = EUROPE.prizes[comp.id];
-    const table = leaguePhaseTable(state, comp.id, season);
-    if (stageComplete(fixtures, 'lp') && !stageExists(fixtures, 'po')) {
-      // Ranking share: 36 shares for the first, 1 for the last.
+    if (fixtures.some((f) => !f.result)) continue;
+    const series = euroSeries(state, comp.id, season);
+    if (!series.length) continue;
+    // End of the regular season: ranking share (more for the better placed).
+    if (!fixtures.some((f) => f.stage !== 'lp')) {
+      const prizes = EUROPE.prizes[comp.id];
+      const table = leaguePhaseTable(state, comp.id, season);
       const n = table.length;
       const units = (n * (n + 1)) / 2;
-      table.forEach((r, i) => payUefa(state, r.teamId, (prizes.rankPool * (n - i)) / units));
-      for (let k = 0; k < 8; k++) {
-        const better = table[8 + k].teamId;
-        const worse = table[23 - k].teamId;
-        addTie(state, comp.id, 'po', k, worse, better, nextId);
-        payUefa(state, better, prizes.po);
-        payUefa(state, worse, prizes.po);
-      }
-      for (let k = 0; k < 8; k++) payUefa(state, table[k].teamId, prizes.r16);
-      continue;
+      table.forEach((r, i) => payEuro(state, r.teamId, (prizes.rankPool * (n - i)) / units));
     }
-    // Knockout rounds: winners of the previous round, in bracket order.
-    for (let s = 1; s < KO_STAGES.length; s++) {
-      const prev = KO_STAGES[s - 1];
-      const stage = KO_STAGES[s];
-      if (!stageComplete(fixtures, prev) || stageExists(fixtures, stage)) continue;
-      const winners = Array.from({ length: STAGE_TIES[prev] }, (_, k) => tieState(fixtures, prev, k)?.winnerId ?? null);
-      if (winners.some((w) => w === null)) continue;
-      const pairs: [number, number][] = [];
-      if (stage === 'r16') {
-        // Seed i (0-based) meets the winner of play-off tie 7 - i; bracket order 1,8,4,5,2,7,3,6.
-        for (const i of [0, 7, 3, 4, 1, 6, 2, 5]) pairs.push([winners[7 - i]!, table[i].teamId]);
-      } else {
-        for (let k = 0; k < STAGE_TIES[stage]; k++) {
-          const a = winners[2 * k]!;
-          const b = winners[2 * k + 1]!;
-          // The better league-phase club plays the second leg at home.
-          pairs.push(seedPos(table, a) < seedPos(table, b) ? [b, a] : [a, b]);
+    for (const s of series) {
+      if (s.status.winner !== null || s.status.pending) continue;
+      const { homeId, awayId, game } = nextGameSides(s.status);
+      const day = s.days[game - 1];
+      if (day === undefined) continue;
+      if (game === 1) {
+        const prize = stagePrize(comp.id, s.stage, s.tie);
+        if (prize) {
+          payEuro(state, homeId, prize);
+          payEuro(state, awayId, prize);
         }
       }
-      pairs.forEach(([first, second], k) => {
-        addTie(state, comp.id, stage, k, first, second, nextId);
-        if (stage !== 'r16') {
-          payUefa(state, first, prizes[stage]);
-          payUefa(state, second, prizes[stage]);
-        } else {
-          // Seeds were paid when the league phase ended; the play-off winners now.
-          payUefa(state, first, prizes.r16);
-        }
+      state.fixtures.push({
+        id: id++,
+        competitionId: comp.id,
+        season,
+        round: 100 + STAGE_ORDER[s.stage] * 10 + game,
+        day,
+        homeId,
+        awayId,
+        result: null,
+        stage: s.stage,
+        tie: s.tie,
+        leg: game,
+        ...(s.neutral ? { neutral: true } : {}),
       });
     }
   }
 }
 
-/** Money for one European match: result bonus (league phase) and gate receipts for the home club. */
+/** Money for one European game: win bonus (regular season) and gate receipts for the home club. */
 export function euroMatchMoney(state: GameState, f: Fixture, formOf: (teamId: number) => number = () => 1): void {
   if (!f.result || !isEuroComp(f.competitionId)) return;
   const prizes = EUROPE.prizes[f.competitionId];
-  if (f.stage === 'lp') {
-    const { homeGoals: h, awayGoals: a } = f.result;
-    if (h > a) payUefa(state, f.homeId, prizes.win);
-    else if (a > h) payUefa(state, f.awayId, prizes.win);
-    else {
-      payUefa(state, f.homeId, prizes.draw);
-      payUefa(state, f.awayId, prizes.draw);
-    }
-  }
+  if (f.stage === 'lp') payEuro(state, f.result.homeScore > f.result.awayScore ? f.homeId : f.awayId, prizes.win);
   if (f.neutral) return;
   const team = state.teams[f.homeId];
   const fin = team.finances;
@@ -426,56 +505,52 @@ export function euroMatchMoney(state: GameState, f: Fixture, formOf: (teamId: nu
   const gate = crowd * fin.ticketPrice * EUROPE.ticketPriceFactor;
   fin.cash += gate;
   fin.ledger.tickets += gate;
+  fin.ledger.homeGames++;
+  fin.ledger.attendance += crowd;
 }
 
 /** Furthest stage a club reached (or 'w' if it won) in a competition. */
 export function stageReached(fixtures: Fixture[], teamId: number): EuroStage | 'w' {
-  const mine = fixtures.filter((f) => f.homeId === teamId || f.awayId === teamId);
   let best: EuroStage = 'lp';
-  for (const f of mine) if (f.stage && EURO_ORDER[f.stage] > EURO_ORDER[best]) best = f.stage;
+  for (const f of fixtures) {
+    if (f.homeId !== teamId && f.awayId !== teamId) continue;
+    const st: EuroStage = f.stage === 'f' && f.tie === 1 ? 'sf' : (f.stage ?? 'lp');
+    if (STAGE_ORDER[st] > STAGE_ORDER[best]) best = st;
+  }
   if (best === 'f') {
-    const t = tieState(fixtures, 'f', 0);
-    if (t?.winnerId === teamId) return 'w';
+    const games = fixtures.filter((f) => f.stage === 'f' && f.tie !== 1 && f.result);
+    const fmt = EURO_FORMATS[fixtures[0]?.competitionId ?? ''];
+    const bestOf = fmt?.ko[fmt.ko.length - 1].bestOf ?? 1;
+    let won = 0;
+    for (const g of games) if ((g.result!.homeScore > g.result!.awayScore ? g.homeId : g.awayId) === teamId) won++;
+    if (won >= Math.floor(bestOf / 2) + 1) return 'w';
   }
   return best;
 }
-const EURO_ORDER: Record<EuroStage, number> = { lp: 0, po: 1, r16: 2, qf: 3, sf: 4, f: 5 };
 
 /** Coefficient points earned by a club this season. */
 export function euroPoints(fixtures: Fixture[], teamId: number): number {
   let pts = 0;
   for (const f of fixtures) {
     if (!f.result || (f.homeId !== teamId && f.awayId !== teamId)) continue;
-    const mine = f.homeId === teamId ? f.result.homeGoals : f.result.awayGoals;
-    const theirs = f.homeId === teamId ? f.result.awayGoals : f.result.homeGoals;
+    const mine = f.homeId === teamId ? f.result.homeScore : f.result.awayScore;
+    const theirs = f.homeId === teamId ? f.result.awayScore : f.result.homeScore;
     if (mine > theirs) pts += EUROPE.coeffWin;
-    else if (mine === theirs) pts += EUROPE.coeffDraw;
   }
   return pts + (EUROPE.coeffStage[stageReached(fixtures, teamId)] ?? 0);
 }
 
-/** Knockout ties of a competition, as bracket records for the UI. */
+/** Knockout series of a competition, as bracket records for the UI and the archive. */
 export function euroTies(state: GameState, compId: string, season = state.meta.season): PlayoffTie[] {
-  const fixtures = euroFixtures(state, compId, season);
   const out: PlayoffTie[] = [];
-  for (const stage of KO_STAGES) {
-    for (let k = 0; k < STAGE_TIES[stage]; k++) {
-      const t = tieState(fixtures, stage, k);
-      if (!t) continue;
-      const legs: [number, number][] = t.legs
-        .filter((f) => f.result)
-        .map((f) => (f.homeId === t.firstId ? [f.result!.homeGoals, f.result!.awayGoals] : [f.result!.awayGoals, f.result!.homeGoals]));
-      const last = t.legs[t.legs.length - 1];
-      const pens = last.shootout ? (last.homeId === t.firstId ? last.shootout : [last.shootout[1], last.shootout[0]]) : null;
-      out.push({
-        round: STAGE_LABEL[stage],
-        homeId: t.firstId,
-        awayId: t.secondId,
-        legs,
-        winnerId: t.winnerId ?? -1,
-        note: pens ? `rigori ${pens[0]}-${pens[1]}` : stage === 'f' ? 'campo neutro' : undefined,
-      });
-    }
+  for (const s of euroSeries(state, compId, season)) {
+    if (!s.games.length) continue;
+    const legs: [number, number][] = s.games
+      .filter((f) => f.result)
+      .map((f) => (f.homeId === s.status.a ? [f.result!.homeScore, f.result!.awayScore] : [f.result!.awayScore, f.result!.homeScore]));
+    const round = s.stage === 'f' && s.tie === 1 ? 'Finale 3º posto' : STAGE_LABEL[s.stage];
+    const note = [s.status.bestOf > 1 ? `serie ${s.status.winsA}-${s.status.winsB}` : '', s.neutral ? 'campo neutro' : ''].filter(Boolean).join(' · ');
+    out.push({ round, homeId: s.status.a, awayId: s.status.b, legs, winnerId: s.status.winner ?? -1, ...(note ? { note } : {}) });
   }
   return out;
 }
@@ -496,21 +571,22 @@ export function teamEuroComp(state: GameState, teamId: number, season = state.me
 export function closeEurope(state: GameState, season: number, topScorerOf: (compId: string) => EuroSummary['topScorer']): EuroSummary[] {
   const out: EuroSummary[] = [];
   for (const comp of state.competitions.filter((c) => c.season === season && c.type === 'europe')) {
-    const fixtures = euroFixtures(state, comp.id, season);
-    const final = tieState(fixtures, 'f', 0);
-    if (!final?.winnerId) continue;
+    const final = euroSeries(state, comp.id, season).find((s) => s.stage === 'f' && s.tie === 0);
+    if (!final || final.status.winner === null) continue;
+    const groups = groupTables(state, comp.id, season);
     const summary: EuroSummary = {
       season,
       compId: comp.id,
-      winnerId: final.winnerId,
-      runnerUpId: final.winnerId === final.firstId ? final.secondId : final.firstId,
-      table: leaguePhaseTable(state, comp.id, season),
+      winnerId: final.status.winner,
+      runnerUpId: final.status.loser!,
+      table: groups.length ? [] : leaguePhaseTable(state, comp.id, season),
+      ...(groups.length ? { groups } : {}),
       ties: euroTies(state, comp.id, season),
       topScorer: topScorerOf(comp.id),
     };
     state.europe.push(summary);
     out.push(summary);
-    payUefa(state, summary.winnerId, EUROPE.prizes[comp.id].champion);
+    payEuro(state, summary.winnerId, EUROPE.prizes[comp.id].champion);
   }
   return out;
 }

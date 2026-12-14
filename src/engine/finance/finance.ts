@@ -23,6 +23,7 @@ export function emptyLedger(): Ledger {
     seasonTickets: 0,
     merch: 0,
     tv: 0,
+    owner: 0,
     sponsor: 0,
     prizes: 0,
     transfersIn: 0,
@@ -46,7 +47,7 @@ export function ledgerIncome(l: Ledger): number {
 }
 /** Income from football operations (no player sales). */
 export function operatingIncome(l: Ledger): number {
-  return l.tickets + l.seasonTickets + l.merch + l.tv + l.sponsor + l.prizes + (l.uefa ?? 0) + (l.cup ?? 0);
+  return l.tickets + l.seasonTickets + l.merch + l.tv + (l.owner ?? 0) + l.sponsor + l.prizes + (l.uefa ?? 0) + (l.cup ?? 0);
 }
 /** Operating expenses (loan principal repayments excluded, interest included). */
 export function ledgerExpenses(l: Ledger): number {
@@ -187,6 +188,15 @@ export function attendance(team: Team, form = 1): number {
   return Math.round(Math.min(f.stadiumCapacity, holders + matchBuyers));
 }
 
+/**
+ * Yearly contribution of the club's owner/patron: European basketball clubs
+ * rarely break even and live on it. Bigger clubs have richer owners.
+ */
+export function ownerFunding(team: Team): number {
+  if (team.ownerFunding !== undefined) return team.ownerFunding;
+  return roundMoney((FINANCE.ownerBase + FINANCE.ownerPerSize * clubSize(team.reputation)) * teamEcon(team));
+}
+
 /** Expected income of a full season with the current settings (for the board and the UI). */
 export function projectedRevenue(team: Team): number {
   const f = team.finances;
@@ -194,7 +204,7 @@ export function projectedRevenue(team: Team): number {
   const crowd = attendance(team);
   const matchTickets = Math.max(0, crowd - Math.min(f.seasonTicketHolders, crowd)) * f.ticketPrice * games;
   const seasonTickets = f.seasonTicketHolders * f.seasonTicketPrice;
-  return matchTickets + seasonTickets + merchIncome(team) + tvMoney(team) + sponsorIncome(team) + f.parachute + (f.euroExpected ?? 0);
+  return matchTickets + seasonTickets + merchIncome(team) + tvMoney(team) + ownerFunding(team) + sponsorIncome(team) + f.parachute + (f.euroExpected ?? 0);
 }
 
 /** Yearly cost of the youth scouting network (abroad costs more), scaled by the league economy. */
@@ -266,6 +276,7 @@ export function processDayFinances(state: GameState, homeTeams: Set<number>, for
     const tv = (tvMoney(team) + f.parachute) / days;
     const merch = merchIncome(team, form) / days;
     const sponsor = sponsorIncome(team) / days;
+    const owner = ownerFunding(team) / days;
     const wages = clubPayroll(state, team.id) / days;
     const coachId = team.coachId;
     const staff = (coachId !== undefined && coachId !== null ? (state.coaches?.[coachId]?.contract.salary ?? 0) : 0) / days;
@@ -289,6 +300,7 @@ export function processDayFinances(state: GameState, homeTeams: Set<number>, for
       if (f.bankLoan.remaining <= 1) f.bankLoan = null;
     }
     L.tv += tv;
+    L.owner = (L.owner ?? 0) + owner;
     L.merch += merch;
     L.sponsor += sponsor;
     L.tickets += tickets;
@@ -299,7 +311,7 @@ export function processDayFinances(state: GameState, homeTeams: Set<number>, for
     L.training += training;
     L.interest += interest;
     L.loanRepaid += repaid;
-    f.cash += tv + merch + sponsor + tickets - wages - staff - maintenance - youth - training - interest - repaid;
+    f.cash += tv + owner + merch + sponsor + tickets - wages - staff - maintenance - youth - training - interest - repaid;
   }
 }
 
@@ -537,7 +549,7 @@ export function expectedEuroIncome(team: Team, compId: string | null): number {
   const p = EUROPE.prizes[compId];
   if (!p) return 0;
   const gates = 4 * attendance(team) * team.finances.ticketPrice * EUROPE.ticketPriceFactor;
-  return roundMoney((p.start + 4 * p.win + p.rankPool / 36 + gates) * REVENUE.euroBudgetShare);
+  return roundMoney((p.start + 8 * p.win + p.rankPool / 20 + gates) * REVENUE.euroBudgetShare);
 }
 
 /** Off-season: stadium works done, sponsor offers, new wage budgets, CPU prices. */

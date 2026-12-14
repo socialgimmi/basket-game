@@ -103,20 +103,22 @@ export function pickLineup(formation: FormationId, squad: Player[], previous?: R
   return { formation, lineup, score };
 }
 
-/** Bench: a backup goalkeeper first, then the best remaining players. */
+/** Bench: a backup for every role first (guard, forward, centre), then the best remaining players. */
 export function pickBench(squad: Player[], lineup: (number | null)[]): number[] {
   const starters = new Set(lineup.filter((id): id is number => id !== null));
   const rest = squad
     .filter((p) => isAvailable(p) && !starters.has(p.id))
     .sort((a, b) => slotRating(b, b.position) - slotRating(a, a.position) || a.id - b.id);
   const bench: Player[] = [];
-  const gk = rest.find((p) => p.role === 'POR');
-  if (gk) bench.push(gk);
+  for (const role of ['C', 'G', 'F'] as const) {
+    const backup = rest.find((p) => p.role === role);
+    if (backup) bench.push(backup);
+  }
   for (const p of rest) {
     if (bench.length >= LINEUP.benchSize) break;
-    if (p !== gk) bench.push(p);
+    if (!bench.includes(p)) bench.push(p);
   }
-  return bench.map((p) => p.id);
+  return bench.slice(0, LINEUP.benchSize).map((p) => p.id);
 }
 
 /** Deterministic 0-1 preference of a club for a formation. */

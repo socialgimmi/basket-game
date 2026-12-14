@@ -4,7 +4,7 @@ import type { MatchSideInput, UnitBoost } from './simulate';
 
 /**
  * Tactics actually used for the next match: chosen by the club's coach
- * (formation, starting XI, bench and style), for every club including the
+ * (starting five, rotation and style), for every club including the
  * user's (the user is the sporting director).
  */
 export function matchTactics(state: Pick<GameState, 'coaches' | 'teams'>, team: Team, squad: Player[]): Tactics {
@@ -25,10 +25,11 @@ export function withCoach(state: Pick<GameState, 'coaches' | 'teams'>, side: Mat
   const coach = teamCoach(state, side.teamId);
   const starters = side.lineup.filter((p): p is Player => p !== null);
   const c = coachBoost(coach, tactics.style, starters);
-  const b = base ?? { attack: 1, midfield: 1, defense: 1 };
+  const b = base ?? { attack: 1, defense: 1, rebound: 1 };
   return {
     ...side,
-    boost: { attack: b.attack * c.attack, midfield: b.midfield * c.midfield, defense: b.defense * c.defense },
+    boost: { attack: b.attack * c.attack, defense: b.defense * c.defense, rebound: b.rebound * c.rebound },
     cardFactor: coachCards(coach),
+    style: tactics.style ?? coach?.style ?? 'equilibrato',
   };
 }

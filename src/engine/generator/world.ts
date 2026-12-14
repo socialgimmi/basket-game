@@ -42,11 +42,12 @@ export function squadSizes(rng: Rng): Record<Role, number> {
 export interface SquadContext {
   homeRegionId: string;
   homeShare: number;
+  homeMix?: Record<string, number>;
   wageFactor: number;
   valueFactor: number;
 }
 
-const DEFAULT_CONTEXT: SquadContext = { homeRegionId: 'it', homeShare: 0.55, wageFactor: 1, valueFactor: 1 };
+const DEFAULT_CONTEXT: SquadContext = { homeRegionId: 'it', homeShare: 0.5, wageFactor: 1, valueFactor: 1 };
 
 export function generateSquad(
   rng: Rng,
@@ -63,7 +64,7 @@ export function generateSquad(
   const outfieldSlots: { role: Role; index: number }[] = [];
   for (const role of ROLES) {
     for (let i = 0; i < sizes[role]; i++) {
-      if (role !== 'POR' && i >= GENERATION.startersPerRole[role]) outfieldSlots.push({ role, index: i });
+      if (i >= GENERATION.startersPerRole[role]) outfieldSlots.push({ role, index: i });
     }
   }
   for (const s of rng.shuffle(outfieldSlots).slice(0, GENERATION.prospectsPerTeam)) {
@@ -86,7 +87,7 @@ export function generateSquad(
         // Young players are usually not yet at their best.
         target -= Math.max(0, 22 - age) * 1.5;
         // Veterans tend to have declined.
-        target -= Math.max(0, age - 31) * 1.2;
+        target -= Math.max(0, age - 32) * 1.2;
       }
       players.push(generatePlayer(rng, { id: nextId(), role, position: squadPosition(role, i), age, targetOvr: target, season, teamId, ...ctx }));
     }
@@ -96,11 +97,11 @@ export function generateSquad(
 
 /** Context of a league: home country mix (more locals in lower divisions) and economy. */
 export function leagueContext(l: LeagueDef): SquadContext {
-  return { homeRegionId: l.country, homeShare: l.homeShare, wageFactor: wageFactor(l.econ), valueFactor: valueFactor(l.econ) };
+  return { homeRegionId: l.country, homeShare: l.homeShare, homeMix: l.homeMix, wageFactor: wageFactor(l.econ), valueFactor: valueFactor(l.econ) };
 }
 
 /**
- * Generates the whole football world: every league of LEAGUES (or only the
+ * Generates the whole basketball world: every league of LEAGUES (or only the
  * given ones), its clubs with squads and academies, and free agents.
  */
 export function generateWorld(seed: string, leagueIds?: readonly string[]): World {
@@ -148,8 +149,8 @@ export function generateWorld(seed: string, leagueIds?: readonly string[]): Worl
           baseReputation: reputation,
           finances,
           tactics: {
-            formation: '4-4-2',
-            lineup: FORMATIONS['4-4-2'].map(() => null),
+            formation: 'classico',
+            lineup: FORMATIONS.classico.map(() => null),
             bench: [],
             autoLineup: true,
           },

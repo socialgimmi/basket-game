@@ -26,6 +26,7 @@ import { playerEcon, teamEcon, valueFactor, wageFactor } from '../leagues/econom
 import { LEAGUE_BY_ID, leagueOfCompetition } from '../leagues/leagues';
 import { activeLeagues, scheduleSeason, squadOf, teamCompetition } from '../league/game';
 import { invalidateRoster } from '../league/roster';
+import { playoffCompId, playoffRun, playoffWinner } from '../league/playoffs';
 import { computeStandings } from '../league/standings';
 import { seasonLeaders, topScorers } from '../league/stats';
 import { cpuListPlayers, cpuMarketDay, type MarketDayReport } from '../market/cpu';
@@ -71,17 +72,34 @@ function activePlayers(state: GameState): Player[] {
 // Awards and history
 // ---------------------------------------------------------------------------
 
+/**
+ * Awards of a league: champion (playoff winner where the playoffs are for
+ * the title, otherwise the regular-season winner), regular-season winner,
+ * top scorer (points per game), MVP (best average PIR of the regular season)
+ * and playoff MVP (best average PIR of the champion's players in the playoffs).
+ */
 export function computeAwards(state: GameState, competitionId: string, table = computeStandings(state.teams, state.fixtures, competitionId, state.meta.season)): SeasonAwards {
   const season = state.meta.season;
-  const top = topScorers(state, season, competitionId, 1)[0];
+  const leagueId = leagueOfCompetition(competitionId);
+  const league = LEAGUE_BY_ID[leagueId];
+  const top = topScorers(state, season, competitionId, 1, true)[0];
   const matches = Math.max(...table.map((r) => r.played), 0);
-  const best = seasonLeaders(state, season, competitionId)
+  const best = seasonLeaders(state, season, competitionId, true)
     .filter((r) => r.totals.appearances >= matches / 2)
-    .sort((a, b) => b.totals.avgRating - a.totals.avgRating || b.totals.goals - a.totals.goals)[0];
+    .sort((a, b) => b.totals.avgRating - a.totals.avgRating || b.totals.points - a.totals.points)[0];
+  const poWinner = league?.playoff?.prize === 'titolo' ? playoffWinner(state, leagueId, season) : null;
+  const championId = poWinner ?? table[0].teamId;
+  const poMvp = poWinner !== null
+    ? seasonLeaders(state, season, playoffCompId(leagueId), true)
+        .filter((r) => r.teamId === poWinner && r.totals.appearances >= 3)
+        .sort((a, b) => b.totals.avgRating - a.totals.avgRating || b.totals.points - a.totals.points)[0]
+    : undefined;
   return {
-    championId: table[0].teamId,
-    topScorer: top ? { playerId: top.player.id, teamId: top.teamId, goals: top.totals.goals } : null,
+    championId,
+    regularSeasonId: table[0].teamId,
+    topScorer: top ? { playerId: top.player.id, teamId: top.teamId, goals: top.totals.points, games: top.totals.appearances } : null,
     bestPlayer: best ? { playerId: best.player.id, teamId: best.teamId } : null,
+    ...(poMvp ? { finalsMvp: { playerId: poMvp.player.id, teamId: poMvp.teamId } } : {}),
   };
 }
 
@@ -148,10 +166,6 @@ function refreshTactics(state: GameState): void {
   for (const team of state.teams) team.tactics = coachTactics(state, team, squadOf(state, team.id));
 }
 
-function userTableChampion(tables: Tables, userComp: string, userId: number): boolean {
-  return tables.get(userComp)?.[0]?.teamId === userId;
-}
-
 /** A summer market day: CPU deals, offers and proposals for the user. */
 function marketDay(state: GameState, rng: Rng): MarketDayReport {
   state.meta.marketDay++;
@@ -213,7 +227,7 @@ export function finishSeason(state: GameState): SeasonReport {
   // 1. Final tables and awards of every competition; playoffs, playouts, promotions.
   const tables: Tables = new Map();
   for (const c of state.competitions.filter((x) => x.season === S && x.type === 'league')) tables.set(c.id, computeStandings(state.teams, state.fixtures, c.id, S));
-  const movements = resolveMovements(state, tables, rng);
+  const movements = resolveMovements(state, tables);
   let userAwards: SeasonAwards | null = null;
   const summaries: SeasonSummary[] = [];
   for (const [compId, table] of tables) {
@@ -237,17 +251,20 @@ export function finishSeason(state: GameState): SeasonReport {
     if (compId === userComp) userAwards = awards;
     const league = LEAGUE_BY_ID[leagueId];
     if (league?.level === 1 || compId === userComp) {
-      newsFor(state, 'award', `${state.teams[awards.championId].name} vince ${league?.name ?? compId} ${S}/${String(S + 1).slice(2)}`, undefined, [awards.championId]);
+      newsFor(state, 'award', `${state.teams[awards.championId].name} campione ${league?.titleOf ?? ''} ${S}/${String(S + 1).slice(2)} (${league?.name ?? compId})`, undefined, [awards.championId]);
     }
   }
   const awards = userAwards ?? computeAwards(state, userComp);
   if (awards.topScorer) {
     const p = state.players[awards.topScorer.playerId];
-    newsFor(state, 'award', `Capocannoniere del tuo campionato: ${fullName(p)} (${state.teams[awards.topScorer.teamId].name}) con ${awards.topScorer.goals} gol`, p);
+    newsFor(state, 'award', `Miglior marcatore del tuo campionato: ${fullName(p)} (${state.teams[awards.topScorer.teamId].name}) con ${(awards.topScorer.goals / Math.max(1, awards.topScorer.games)).toFixed(1)} punti a partita`, p);
   }
   const userTable = tables.get(userComp) ?? [];
   const userPos = userTable.findIndex((r) => r.teamId === userId) + 1;
-  if (userPos > 0) newsFor(state, 'info', `${state.teams[userId].name} chiude al ${userPos}° posto con ${userTable[userPos - 1].points} punti`, undefined, [userId]);
+  if (userPos > 0) {
+    const row = userTable[userPos - 1];
+    newsFor(state, 'info', `${state.teams[userId].name} chiude la stagione regolare al ${userPos}° posto (${row.won} vinte, ${row.lost} perse)`, undefined, [userId]);
+  }
   for (const rec of [...movements.playoffs.values()].flat()) {
     if (rec.ties.some((t) => t.homeId === userId || t.awayId === userId)) {
       newsFor(state, 'info', `${rec.name}: ${rec.winnerId === userId ? 'la tua squadra vince' : `vince ${state.teams[rec.winnerId].name}`}`, undefined, [userId]);
@@ -262,8 +279,8 @@ export function finishSeason(state: GameState): SeasonReport {
   // European competitions: archive, champion's bonus, each club's season record.
   const euroClubs = new Set<number>();
   const scorerOf = (compId: string) => {
-    const top = topScorers(state, S, compId, 1)[0];
-    return top ? { playerId: top.player.id, teamId: top.teamId, goals: top.totals.goals } : null;
+    const top = topScorers(state, S, compId, 1, true)[0];
+    return top ? { playerId: top.player.id, teamId: top.teamId, goals: top.totals.points, games: top.totals.appearances } : null;
   };
   const euroDone = closeEurope(state, S, scorerOf);
   for (const e of euroDone) {
@@ -282,7 +299,7 @@ export function finishSeason(state: GameState): SeasonReport {
   for (const c of cupsDone) addTrophy(c.winnerId, c.name);
   for (const e of euroDone) addTrophy(e.winnerId, EURO_BY_ID[e.compId]?.name ?? e.compId);
   coachesSeasonEnd(state, tables, trophies);
-  if (userTableChampion(tables, userComp, userId)) {
+  if (userAwards?.championId === userId) {
     const name = state.competitions.find((c) => c.id === userComp && c.season === S)?.name ?? userComp;
     if (!(state.celebrations ?? []).some((c) => c.season === S && c.kind === 'league')) {
       state.celebrations = [...(state.celebrations ?? []), { id: (state.celebrations ?? []).reduce((m, c) => Math.max(m, c.id), 0) + 1, season: S, kind: 'league', name, teamId: userId }];
@@ -291,7 +308,7 @@ export function finishSeason(state: GameState): SeasonReport {
   recordSeason(state, tables, euroClubs);
   const userEuro = state.teams[userId].record?.at(-1)?.euro;
   if (userEuro) {
-    newsFor(state, 'info', `${EURO_BY_ID[userEuro.compId]?.name ?? userEuro.compId}: la tua squadra arriva a «${STAGE_LABEL[userEuro.stage]}» (${userEuro.points} punti ranking)`, undefined, [userId]);
+    newsFor(state, 'info', `${EURO_BY_ID[userEuro.compId]?.name ?? userEuro.compId}: la tua squadra arriva a «${STAGE_LABEL[userEuro.stage]}»`, undefined, [userId]);
   }
 
   // 2. Rating snapshots for the history pages.
@@ -305,13 +322,16 @@ export function finishSeason(state: GameState): SeasonReport {
   // End-of-season review (before the books are closed).
   const userMoveTo = movements.moves.get(userId);
   const userPosNow = (tables.get(userComp) ?? []).findIndex((r) => r.teamId === userId) + 1;
+  const userRun = playoffRun(state, state.teams[userId].leagueId, userId, S);
   const outcome = userMoveTo
     ? (LEAGUE_BY_ID[userMoveTo]?.level ?? 9) < (LEAGUE_BY_ID[state.teams[userId].leagueId]?.level ?? 9)
       ? `Promozione in ${LEAGUE_BY_ID[userMoveTo].name}`
       : `Retrocessione in ${LEAGUE_BY_ID[userMoveTo].name}`
-    : userPosNow === 1
+    : userAwards?.championId === userId
       ? 'Campione!'
-      : `${userPosNow}° posto`;
+      : userRun
+        ? `${userPosNow}° posto · playoff: ${userRun}`
+        : `${userPosNow}° posto`;
   const review = buildSeasonReview(state, { summaries, cups: cupsDone, europe: euroDone, outcome });
   const userCash = state.teams[userId].finances;
   newsFor(state, 'finance', `Bilancio ${S}/${String(S + 1).slice(2)}: cassa a fine stagione ${Math.round(userCash.cash / 100_000) / 10} mln`, undefined, [userId]);
@@ -321,7 +341,7 @@ export function finishSeason(state: GameState): SeasonReport {
     else if (year.wageRatio > REVENUE.ffpWarnRatio) newsFor(state, 'finance', `Attenzione: gli stipendi sono al ${Math.round(year.wageRatio * 100)}% dei ricavi. Sopra il ${Math.round(REVENUE.ffpFineRatio * 100)}% le squadre impegnate in Europa vengono multate.`, undefined, [userId]);
   }
 
-  // Summer tournament of the national teams (World Cup, European Championship, Copa América).
+  // Summer tournament of the national teams (World Cup, EuroBasket, Olympics).
   summerTournaments(state);
   review.intl = state.intl.tournaments.filter((t) => t.season === S).map((t) => ({ id: t.id, name: t.name, winnerId: t.winnerId, runnerUpId: t.runnerUpId }));
 

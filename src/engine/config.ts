@@ -20,35 +20,32 @@ export const LEAGUE = {
 
 export const GENERATION = {
   /**
-   * Squad template: how many players per role. Each count can randomly vary by
-   * the matching amount in `rosterVariation` (never for goalkeepers), keeping
-   * squads within 24-28 players, like real clubs (deep enough to sell).
+   * Squad template: how many players per role (G esterni, F ali, C centri).
+   * Each count can randomly vary by `rosterVariation`, keeping squads within
+   * 12-15 players: 12 go on the game sheet, the rest are depth and youngsters.
    */
-  rosterTemplate: { POR: 3, DIF: 9, CEN: 9, ATT: 5 } as Record<Role, number>,
-  rosterVariation: { POR: 0, DIF: 1, CEN: 1, ATT: 1 } as Record<Role, number>,
-  minRoster: 24,
-  maxRoster: 28,
-  /**
-   * Typical number of starters per role (used only to decide which generated
-   * players are "first team" and which are depth).
-   */
-  startersPerRole: { POR: 1, DIF: 4, CEN: 4, ATT: 2 } as Record<Role, number>,
-  /** Average OVR of starters for the weakest and the strongest team. */
-  teamStrengthMin: 63,
-  teamStrengthMax: 77,
+  rosterTemplate: { G: 5, F: 5, C: 3 } as Record<Role, number>,
+  rosterVariation: { G: 1, F: 1, C: 0 } as Record<Role, number>,
+  minRoster: 12,
+  maxRoster: 15,
+  /** Typical starters per role (used only to decide who is "first five" and who is depth). */
+  startersPerRole: { G: 2, F: 2, C: 1 } as Record<Role, number>,
+  /** Average OVR of starters for the weakest and the strongest team (leagues override it). */
+  teamStrengthMin: 62,
+  teamStrengthMax: 80,
   /** Spread (standard deviation) of individual OVR around the team level. */
-  playerOvrSd: 3.5,
-  /** OVR drop for depth players compared to starters: random in [min, max]. */
-  depthPenaltyMin: 3,
-  depthPenaltyMax: 10,
-  /** Each squad includes this many teenage prospects (low OVR, high potential). */
+  playerOvrSd: 3.2,
+  /** OVR drop for bench players compared to starters: random in [min, max]. */
+  depthPenaltyMin: 2,
+  depthPenaltyMax: 11,
+  /** Each squad includes this many young prospects (low OVR, high potential). */
   prospectsPerTeam: 2,
-  prospectAgeMin: 16,
-  prospectAgeMax: 19,
+  prospectAgeMin: 17,
+  prospectAgeMax: 20,
   /** Age range and peak of the age distribution of regular players. */
-  ageMin: 18,
-  ageMax: 36,
-  agePeak: 26,
+  ageMin: 19,
+  ageMax: 37,
+  agePeak: 27,
   ageSd: 4.2,
   /** Standard deviation of each attribute around the player's level. */
   attributeSd: 5,
@@ -61,23 +58,26 @@ export const GENERATION = {
   potentialPerYear: 1.3,
   potentialSd: 5,
   /** Contracts last between 1 and this many seasons. */
-  maxContractYears: 5,
+  maxContractYears: 4,
   /** Free agents created with the world for each league, at that league's level. */
-  freeAgentsPerLeague: 8,
+  freeAgentsPerLeague: 10,
   /** Free agents are about this many OVR points below the weakest team. */
   freeAgentOvrGap: 4,
   /** Reputation (0-100) of the weakest and strongest team. */
   reputationMin: 40,
   reputationMax: 92,
-  /**
-   * Club tiers (see generator/team.ts): position of the team between
-   * teamStrengthMin (0) and teamStrengthMax (1), and its reputation.
-   */
-  tierStrength: { 1: 0.92, 2: 0.66, 3: 0.4, 4: 0.12 } as Record<number, number>,
-  tierReputation: { 1: 90, 2: 78, 3: 64, 4: 52 } as Record<number, number>,
   /** Random spread around the tier values (strength fraction, reputation points). */
   tierStrengthSd: 0.07,
   tierReputationSd: 3,
+};
+
+/** Height (cm) by position: average and standard deviation. */
+export const HEIGHT: Record<Position, [number, number]> = {
+  PG: [189, 4],
+  SG: [195, 3.5],
+  SF: [201, 3],
+  PF: [206, 3],
+  C: [211, 3.5],
 };
 
 // ---------------------------------------------------------------------------
@@ -86,119 +86,102 @@ export const GENERATION = {
 
 /**
  * OVR weights per playing position: OVR = sum(attribute * weight). Each row
- * sums to 1. The same attributes count differently in each position, so a
- * player's rating changes with the slot he plays in: a quick crosser is a
- * better full back or winger than centre back, a strong header of the ball
- * a better centre back or centre forward.
+ * sums to 1. The same attributes count differently in each position: a
+ * playmaker lives on ball handling, passing and reading the game, a centre on
+ * rebounds, defence of the paint and finishing near the basket.
  */
 export const POSITION_WEIGHTS: Record<Position, Partial<Record<AttributeKey, number>>> = {
-  GK: { reflexes: 0.3, diving: 0.25, handling: 0.2, positioning: 0.1, passing: 0.05, composure: 0.05, strength: 0.05 },
-  CB: { tackling: 0.22, marking: 0.22, positioning: 0.14, strength: 0.13, heading: 0.12, pace: 0.06, passing: 0.06, composure: 0.05 },
-  LB: { tackling: 0.16, marking: 0.13, pace: 0.16, stamina: 0.1, crossing: 0.12, positioning: 0.1, passing: 0.09, dribbling: 0.06, strength: 0.04, composure: 0.04 },
-  RB: { tackling: 0.16, marking: 0.13, pace: 0.16, stamina: 0.1, crossing: 0.12, positioning: 0.1, passing: 0.09, dribbling: 0.06, strength: 0.04, composure: 0.04 },
-  DM: { tackling: 0.18, positioning: 0.15, passing: 0.16, marking: 0.1, stamina: 0.1, strength: 0.08, ballControl: 0.08, vision: 0.07, composure: 0.08 },
-  CM: { passing: 0.2, vision: 0.14, ballControl: 0.13, stamina: 0.1, tackling: 0.08, dribbling: 0.08, positioning: 0.06, longShots: 0.07, composure: 0.07, pace: 0.04, strength: 0.03 },
-  AM: { vision: 0.18, passing: 0.17, dribbling: 0.15, ballControl: 0.14, longShots: 0.1, finishing: 0.1, composure: 0.08, pace: 0.05, crossing: 0.03 },
-  LW: { pace: 0.19, dribbling: 0.18, crossing: 0.15, ballControl: 0.12, finishing: 0.1, passing: 0.08, vision: 0.05, composure: 0.05, stamina: 0.05, longShots: 0.03 },
-  RW: { pace: 0.19, dribbling: 0.18, crossing: 0.15, ballControl: 0.12, finishing: 0.1, passing: 0.08, vision: 0.05, composure: 0.05, stamina: 0.05, longShots: 0.03 },
-  ST: { finishing: 0.27, composure: 0.12, heading: 0.11, ballControl: 0.1, pace: 0.1, strength: 0.1, dribbling: 0.08, longShots: 0.06, passing: 0.06 },
+  PG: { ballHandling: 0.18, passing: 0.18, iq: 0.1, speed: 0.1, threePoint: 0.1, perimeterDef: 0.08, midRange: 0.06, steal: 0.05, finishing: 0.05, composure: 0.05, freeThrow: 0.03, stamina: 0.02 },
+  SG: { threePoint: 0.18, midRange: 0.12, perimeterDef: 0.12, speed: 0.09, ballHandling: 0.09, finishing: 0.08, athleticism: 0.07, passing: 0.06, freeThrow: 0.05, steal: 0.05, composure: 0.05, iq: 0.04 },
+  SF: { threePoint: 0.12, finishing: 0.11, perimeterDef: 0.11, athleticism: 0.1, midRange: 0.09, rebounding: 0.07, speed: 0.07, interiorDef: 0.06, ballHandling: 0.06, iq: 0.06, passing: 0.05, strength: 0.05, steal: 0.05 },
+  PF: { rebounding: 0.15, interiorDef: 0.13, finishing: 0.12, strength: 0.11, post: 0.08, midRange: 0.08, athleticism: 0.08, block: 0.07, threePoint: 0.06, iq: 0.06, perimeterDef: 0.03, passing: 0.03 },
+  C: { rebounding: 0.18, interiorDef: 0.17, block: 0.13, finishing: 0.13, strength: 0.12, post: 0.1, athleticism: 0.07, iq: 0.05, freeThrow: 0.03, passing: 0.02 },
 };
-
-const GK_SKILLS_OUTFIELD = { diving: -55, handling: -55, reflexes: -55 };
 
 /**
  * Attribute profile per role: offset of each attribute from the player's
- * general level when generating him. Goalkeepers have very low outfield
- * skills; outfield players have very low goalkeeping skills.
+ * general level when generating him. Guards handle and shoot, centres
+ * rebound, block and finish inside.
  */
 export const ROLE_PROFILES: Record<Role, Record<AttributeKey, number>> = {
-  POR: {
-    pace: -20, stamina: -15, strength: -5, finishing: -45, longShots: -40, heading: -30, passing: -15, vision: -20, crossing: -35,
-    dribbling: -35, ballControl: -25, tackling: -35, marking: -35, positioning: 2, composure: 0, diving: 4, handling: 3, reflexes: 4,
+  G: {
+    speed: 5, athleticism: 0, stamina: 3, strength: -8, finishing: -2, post: -18, midRange: 2, threePoint: 4, freeThrow: 5,
+    ballHandling: 6, passing: 4, perimeterDef: 3, interiorDef: -14, steal: 4, block: -18, rebounding: -14, iq: 2, composure: 0,
   },
-  DIF: {
-    pace: -2, stamina: 0, strength: 4, finishing: -25, longShots: -18, heading: 4, passing: -6, vision: -12, crossing: -10,
-    dribbling: -12, ballControl: -8, tackling: 7, marking: 7, positioning: 5, composure: -2, ...GK_SKILLS_OUTFIELD,
+  F: {
+    speed: 0, athleticism: 3, stamina: 1, strength: 2, finishing: 2, post: -4, midRange: 0, threePoint: -2, freeThrow: -1,
+    ballHandling: -5, passing: -4, perimeterDef: 0, interiorDef: 0, steal: -2, block: -4, rebounding: 2, iq: 0, composure: 0,
   },
-  CEN: {
-    pace: -4, stamina: 3, strength: -6, finishing: -10, longShots: 0, heading: -12, passing: 6, vision: 4, crossing: -2,
-    dribbling: 0, ballControl: 4, tackling: -5, marking: -10, positioning: -2, composure: 0, ...GK_SKILLS_OUTFIELD,
-  },
-  ATT: {
-    pace: 3, stamina: -4, strength: -4, finishing: 6, longShots: -2, heading: -2, passing: -6, vision: -6, crossing: -8,
-    dribbling: 2, ballControl: 2, tackling: -32, marking: -36, positioning: -20, composure: 2, ...GK_SKILLS_OUTFIELD,
+  C: {
+    speed: -10, athleticism: 2, stamina: -3, strength: 8, finishing: 5, post: 6, midRange: -8, threePoint: -20, freeThrow: -12,
+    ballHandling: -20, passing: -10, perimeterDef: -12, interiorDef: 7, steal: -10, block: 7, rebounding: 8, iq: 0, composure: -2,
   },
 };
 
-/**
- * Extra attribute offsets of each position on top of its role profile, used
- * when generating players: full backs and wingers are quicker and cross more,
- * centre backs win headers, defensive midfielders tackle, attacking
- * midfielders see the pass and shoot from distance, centre forwards finish.
- */
+/** Extra attribute offsets of each position on top of its role profile (generation). */
 export const POSITION_TWEAKS: Record<Position, Partial<Record<AttributeKey, number>>> = {
-  GK: {},
-  CB: { heading: 4, strength: 4, marking: 2, pace: -4, crossing: -8, dribbling: -4, stamina: -2 },
-  LB: { pace: 6, stamina: 5, crossing: 10, dribbling: 4, heading: -6, strength: -5, marking: -3 },
-  RB: { pace: 6, stamina: 5, crossing: 10, dribbling: 4, heading: -6, strength: -5, marking: -3 },
-  DM: { tackling: 10, marking: 10, positioning: 8, strength: 5, dribbling: -5, finishing: -6, longShots: -3 },
-  CM: { stamina: 2 },
-  AM: { vision: 6, dribbling: 6, finishing: 8, longShots: 6, ballControl: 3, tackling: -8, marking: -6, strength: -4 },
-  LW: { pace: 7, dribbling: 5, crossing: 12, heading: -8, strength: -6, finishing: -3 },
-  RW: { pace: 7, dribbling: 5, crossing: 12, heading: -8, strength: -6, finishing: -3 },
-  ST: { finishing: 3, heading: 6, strength: 6, crossing: -6, dribbling: -2 },
+  PG: { passing: 7, ballHandling: 6, iq: 3, threePoint: -2, strength: -4, rebounding: -4, athleticism: -2 },
+  SG: { threePoint: 6, midRange: 4, passing: -5, ballHandling: -3, athleticism: 2 },
+  SF: { perimeterDef: 2, threePoint: 2, rebounding: -3, strength: -3, post: -4, athleticism: 2 },
+  PF: { rebounding: 5, strength: 4, interiorDef: 4, threePoint: -6, perimeterDef: -3, ballHandling: -4, speed: -3 },
+  C: {},
 };
 
 /** Share of each position within its role, for generated squads and new players. */
 export const POSITION_SHARE: Record<Position, number> = {
-  GK: 1,
-  CB: 0.45, LB: 0.275, RB: 0.275,
-  DM: 0.3, CM: 0.4, AM: 0.3,
-  ST: 0.4, LW: 0.3, RW: 0.3,
+  PG: 0.45, SG: 0.55,
+  SF: 0.5, PF: 0.5,
+  C: 1,
 };
 
 /** Chance that a generated player can also play each closely related position. */
-export const ALT_POSITION_CHANCE = 0.35;
+export const ALT_POSITION_CHANCE = 0.4;
 
 // ---------------------------------------------------------------------------
 // Economy
 // ---------------------------------------------------------------------------
 
+/**
+ * Player values and wages, on the scale of European basketball (euro, gross
+ * cost for the club). League economy 1 = Serie A: a 70-OVR player earns about
+ * 270k a season, an 80-OVR player about 1.2M, the stars of the top
+ * continental competition (85-90) 2-5M. "Value" is the buyout a club asks to
+ * release a player under contract.
+ */
 export const ECONOMY = {
-  /** Market value of a 60-OVR player in his prime. */
-  valueAt60: 600_000,
+  /** Buyout value of a 60-OVR player in his prime. */
+  valueAt60: 70_000,
   /** Value grows by this factor per OVR point (exponential). */
   valueGrowthPerPoint: 0.15,
   /** Multiplier on value by age bracket (upper bound inclusive). */
   valueAgeFactors: [
-    { maxAge: 20, factor: 1.25 },
+    { maxAge: 20, factor: 1.3 },
     { maxAge: 23, factor: 1.15 },
-    { maxAge: 27, factor: 1.0 },
-    { maxAge: 29, factor: 0.85 },
-    { maxAge: 31, factor: 0.6 },
-    { maxAge: 33, factor: 0.35 },
+    { maxAge: 28, factor: 1.0 },
+    { maxAge: 30, factor: 0.85 },
+    { maxAge: 32, factor: 0.6 },
+    { maxAge: 34, factor: 0.35 },
     { maxAge: 99, factor: 0.18 },
   ],
   /** Extra value for each point of potential above current OVR (young players). */
   valuePotentialPerPoint: 0.06,
-  minValue: 25_000,
+  minValue: 5_000,
   /** Yearly salary of a 60-OVR player. */
-  salaryAt60: 270_000,
-  salaryGrowthPerPoint: 0.13,
-  minSalary: 60_000,
+  salaryAt60: 60_000,
+  salaryGrowthPerPoint: 0.15,
+  minSalary: 25_000,
   /** Older players ask for a bit more relative to their level. */
-  salaryVeteranBonus: 0.15,
+  salaryVeteranBonus: 0.12,
   /**
    * League economy (LeagueDef.econ, 1 = Serie A) applied to wages and values
-   * with a softer curve: factor = econ ^ exponent. A Premier club pays wages
-   * ×1.67 of a Serie A club for the same player, a Serie C club ×0.18.
+   * with a softer curve: factor = econ ^ exponent.
    */
   wageEconExponent: 0.8,
   valueEconExponent: 0.6,
   /** Ticket prices follow the league economy even more softly. */
   ticketEconExponent: 0.45,
   /** Floor for yearly salaries in the poorest leagues. */
-  absoluteMinSalary: 20_000,
+  absoluteMinSalary: 12_000,
 };
 
 // ---------------------------------------------------------------------------
@@ -207,175 +190,155 @@ export const ECONOMY = {
 
 /**
  * Multiplier on a player's rating when he plays in a slot of another position
- * (row = natural position, column = slot position): the out-of-position
- * penalty, applied on top of the OVR his attributes give in the slot's
- * position. Close positions (the two full backs, the two wingers, the three
- * midfield positions) cost little; a centre back up front costs a lot.
- * Positions a player has learned (altPositions) count as ALT_POSITION_FIT.
+ * (row = natural position, column = slot position). Neighbouring positions
+ * (playmaker and guardia, ala piccola and ala grande, ala grande and centro)
+ * cost little; a playmaker at centre a lot.
  */
 export const POSITION_FIT: Record<Position, Record<Position, number>> = {
-  GK: { GK: 1, LB: 0.6, CB: 0.6, RB: 0.6, DM: 0.6, CM: 0.6, AM: 0.6, LW: 0.6, RW: 0.6, ST: 0.6 },
-  LB: { GK: 0.5, LB: 1, CB: 0.86, RB: 0.92, DM: 0.82, CM: 0.8, AM: 0.78, LW: 0.9, RW: 0.84, ST: 0.76 },
-  CB: { GK: 0.5, LB: 0.86, CB: 1, RB: 0.86, DM: 0.88, CM: 0.8, AM: 0.72, LW: 0.72, RW: 0.72, ST: 0.78 },
-  RB: { GK: 0.5, LB: 0.92, CB: 0.86, RB: 1, DM: 0.82, CM: 0.8, AM: 0.78, LW: 0.84, RW: 0.9, ST: 0.76 },
-  DM: { GK: 0.5, LB: 0.82, CB: 0.9, RB: 0.82, DM: 1, CM: 0.95, AM: 0.86, LW: 0.78, RW: 0.78, ST: 0.76 },
-  CM: { GK: 0.5, LB: 0.82, CB: 0.82, RB: 0.82, DM: 0.94, CM: 1, AM: 0.94, LW: 0.86, RW: 0.86, ST: 0.82 },
-  AM: { GK: 0.5, LB: 0.76, CB: 0.72, RB: 0.76, DM: 0.84, CM: 0.93, AM: 1, LW: 0.9, RW: 0.9, ST: 0.9 },
-  LW: { GK: 0.5, LB: 0.86, CB: 0.7, RB: 0.8, DM: 0.76, CM: 0.84, AM: 0.9, LW: 1, RW: 0.93, ST: 0.88 },
-  RW: { GK: 0.5, LB: 0.8, CB: 0.7, RB: 0.86, DM: 0.76, CM: 0.84, AM: 0.9, LW: 0.93, RW: 1, ST: 0.88 },
-  ST: { GK: 0.5, LB: 0.74, CB: 0.76, RB: 0.74, DM: 0.74, CM: 0.82, AM: 0.9, LW: 0.87, RW: 0.87, ST: 1 },
+  PG: { PG: 1, SG: 0.93, SF: 0.8, PF: 0.64, C: 0.55 },
+  SG: { PG: 0.9, SG: 1, SF: 0.93, PF: 0.72, C: 0.6 },
+  SF: { PG: 0.76, SG: 0.92, SF: 1, PF: 0.92, C: 0.76 },
+  PF: { PG: 0.62, SG: 0.72, SF: 0.9, PF: 1, C: 0.93 },
+  C: { PG: 0.55, SG: 0.6, SF: 0.74, PF: 0.92, C: 1 },
 };
 
 /** Fit in a position the player has learned (see Player.altPositions). */
 export const ALT_POSITION_FIT = 0.97;
 
 export const LINEUP = {
-  /** CPU clubs: bonus (sum of ratings) for their favourite formations among near-equal ones. */
-  formationTaste: 4,
-  /** Number of substitutes on the bench. */
-  benchSize: 9,
+  /** CPU clubs: bonus (sum of ratings) for their favourite lineups among near-equal ones. */
+  formationTaste: 2,
+  /** Players on the bench: 12 on the game sheet. */
+  benchSize: 7,
   /**
    * Rating multiplier from fitness: factor = 1 - fitnessImpact * (100 - fitness) / 100.
    * With 0.35, a player at 70 fitness plays at ~90% of his level.
    */
   fitnessImpact: 0.35,
-  /**
-   * Bonus (as a fraction of rating) for players who started the previous
-   * match: keeps a stable first XI instead of flipping between near-equal
-   * players. 0.02 = 2%.
-   */
+  /** Bonus (fraction of rating) for players who started the previous game: a stable starting five. */
   continuityBonus: 0.02,
 };
 
 // ---------------------------------------------------------------------------
-// Match simulation
+// Game simulation (possession by possession)
 // ---------------------------------------------------------------------------
 
 /**
- * Contribution of each slot role to the three team "units" (attack, midfield,
- * defense). Each unit is a weighted average of the players' skills, so these
- * weights decide WHO matters for a unit, not how strong the unit is.
+ * How each slot role weighs in the team units. Units are on the OVR scale:
+ * inside / outside scoring, playmaking, perimeter and interior defence,
+ * rebounding are averages of the five on the floor.
  */
-export const UNIT_WEIGHTS: Record<Exclude<Role, 'POR'>, { attack: number; midfield: number; defense: number }> = {
-  ATT: { attack: 1.0, midfield: 0.3, defense: 0.1 },
-  CEN: { attack: 0.3, midfield: 0.8, defense: 0.3 },
-  DIF: { attack: 0.1, midfield: 0.3, defense: 1.0 },
-};
-
-/**
- * Style modifiers per formation (see formationStyle in formations.ts), relative
- * to 4-4-2. Keep them small: a 1% change is ~0.7 rating points (see chanceScale).
- */
-export const FORMATION_STYLE_COEF = {
-  /** Attack bonus per extra forward (half for each advanced midfielder). */
-  attackPerForward: 0.006,
-  /** Defence bonus per extra defender (half for each holding midfielder). */
-  defensePerDefender: 0.006,
-  /** Each extra forward weakens the defence, each extra defender the attack. */
-  crossPenalty: 0.003,
-  /** Midfield (possession) bonus per extra midfielder. */
-  midfieldPerPlayer: 0.004,
-};
-
 export const MATCH = {
-  /** Minutes per half, plus random added time (min-max) at the end of each half. */
-  halfLength: 45,
-  addedTimeFirstHalf: [0, 3] as [number, number],
-  addedTimeSecondHalf: [2, 6] as [number, number],
+  /** FIBA rules: four 10-minute periods, 5-minute overtimes. */
+  periodSeconds: 600,
+  periods: 4,
+  overtimeSeconds: 300,
 
-  // --- Possession -----------------------------------------------------------
-  /** Midfield difference that turns a 50/50 split into ~62/38. Larger = flatter. */
-  possessionScale: 20,
-  /** Home team midfield bonus (rating points) for possession. */
-  homeMidfieldBonus: 1.0,
-
-  // --- Chances --------------------------------------------------------------
+  // --- Pace -----------------------------------------------------------------
   /**
-   * Base probability that a team creates a shot in one minute, for equal
-   * teams with 50% possession (~0.14 = 12.6 shots per 90').
+   * Seconds used by a possession: base + uniform random in ±spread. A
+   * possession continued after an offensive rebound uses `putbackSeconds`.
+   * With 16.4 s European games have about 72 possessions per team.
    */
-  baseShotPerMinute: 0.137,
-  /** How much possession share affects shot creation (0 = not at all). */
-  possessionWeight: 0.6,
+  possessionSeconds: 16.4,
+  possessionSpread: 6,
+  putbackSeconds: 6,
+
+  // --- Turnovers ------------------------------------------------------------
+  /** Turnover share of possessions for equal teams (~13%). */
+  turnoverBase: 0.16,
+  /** Ball security (handling + passing) vs pressure (steal + perimeter defence): effect per point. */
+  turnoverPerPoint: 0.0025,
+  /** Share of turnovers that are steals. */
+  stealShare: 0.55,
+
+  // --- Shot selection -------------------------------------------------------
+  /** Usage weight of each position for the shooter choice (multiplied by the player's scoring skill). */
+  usageWeight: { PG: 1.0, SG: 1.15, SF: 1.05, PF: 0.95, C: 0.9 } as Record<Position, number>,
+  /** Exponent of (scoring skill / 65): stars take more shots. */
+  usagePower: 3,
   /**
-   * Chance multiplier from attack-minus-defense difference d:
-   *   m(d) = 2 / (1 + exp(-d / chanceScale))   (m(0) = 1, between 0 and 2).
-   * Since m(d) + m(-d) = 2, a mismatch moves chances from one team to the
-   * other without inflating the total. With 20, an 18-point gap gives the
-   * stronger side ~2.5x the chances of the weaker one.
+   * Shot mix for a player: weight of each shot type =
+   * base × (attribute / 60)^power. European teams take about 38-40% of their
+   * shots from three.
    */
-  chanceScale: 20,
-  /** Multiplier on home chances and its inverse on away chances. */
-  homeAdvantage: 1.08,
-  /** Trailing teams push: chance multiplier per goal of deficit (2nd half). */
-  trailingPush: 0.01,
+  shotMix: {
+    rim: { base: 1.0, power: 2.2 },
+    mid: { base: 0.35, power: 2.2 },
+    three: { base: 0.95, power: 3.2 },
+  },
 
-  // --- Shots ----------------------------------------------------------------
-  /** Share of chances that become a penalty. */
-  penaltyShare: 0.013,
-  penaltyConversion: 0.77,
-  /** Share of chances that end in an own goal. */
-  ownGoalShare: 0.004,
-  /** Probability that a shot is blocked by a defender. */
-  blockedBase: 0.24,
-  /** Probability on target when the shooter's shooting equals the opponent's defense; ± per point. */
-  onTargetBase: 0.43,
-  onTargetPerPoint: 0.0025,
-  /** Probability that an on-target shot beats an equal goalkeeper. */
-  goalBase: 0.31,
-  /** Shooting-minus-goalkeeper difference that multiplies goal odds by e. */
-  goalScale: 120,
-  /**
-   * Shot-taking weight by slot position (multiplied by the player's shooting):
-   * the centre forward shoots most, wingers and attacking midfielders often,
-   * full backs and centre backs rarely.
-   */
-  shooterWeight: { GK: 0, CB: 0.5, LB: 0.6, RB: 0.6, DM: 0.9, CM: 1.6, AM: 2.5, LW: 2.7, RW: 2.7, ST: 2.7 } as Record<Position, number>,
-  /**
-   * Exponent of (shooting / 60) in the shot-taker choice: higher means the
-   * best finisher takes more of the shots. Kept moderate so that a lone
-   * centre forward does not take more than ~40% of his team's shots.
-   */
-  shooterSkillPower: 1.5,
-  /** Assist weight by slot position (multiplied by the player's passing): playmakers and wide players. */
-  assistWeight: { GK: 0.05, CB: 0.4, LB: 1.1, RB: 1.1, DM: 1.4, CM: 2.2, AM: 2.6, LW: 2.2, RW: 2.2, ST: 1.4 } as Record<Position, number>,
-  /** Share of goals with an assist. */
-  assistShare: 0.75,
+  // --- Shooting -------------------------------------------------------------
+  /** Make probability for equal shooter and defence; ± per rating point of difference. */
+  makeBase: { rim: 0.55, mid: 0.375, three: 0.335 } as Record<'rim' | 'mid' | 'three', number>,
+  makePerPoint: { rim: 0.003, mid: 0.0025, three: 0.0025 } as Record<'rim' | 'mid' | 'three', number>,
+  /** Probability that a shot attempt is fouled (free throws follow). */
+  shootingFoul: { rim: 0.2, mid: 0.07, three: 0.018 } as Record<'rim' | 'mid' | 'three', number>,
+  /** A fouled shot still goes in with this share of the normal probability (and-one). */
+  andOneFactor: 0.45,
+  /** Block probability of a missed rim / mid-range shot (scaled by the defenders' blocking). */
+  blockOnMiss: { rim: 0.2, mid: 0.08, three: 0.03 } as Record<'rim' | 'mid' | 'three', number>,
+  /** Free-throw percentage = base + perPoint × free-throw attribute (clamped). */
+  freeThrowBase: 0.43,
+  freeThrowPerPoint: 0.0047,
+  /** Non-shooting fouls per possession; from the 5th team foul of a period they give two free throws. */
+  nonShootingFoul: 0.13,
+  teamFoulBonus: 4,
+  /** Personal fouls that disqualify a player. */
+  foulOut: 5,
 
-  // --- Discipline -----------------------------------------------------------
-  /** Yellow cards per team per match (average). */
-  yellowsPerTeam: 1.9,
-  /** Straight red cards per team per match (average). */
-  redsPerTeam: 0.03,
-  /** Card weight by slot role. */
-  cardWeight: { POR: 0.2, DIF: 1.6, CEN: 1.2, ATT: 0.7 } as Record<Role, number>,
-  /** Yellow cards that trigger a one-match ban, and red card ban length. */
-  yellowsForBan: 5,
-  redBanMatches: [1, 2] as [number, number],
+  // --- Rebounds and assists --------------------------------------------------
+  /** Offensive rebound share of missed shots for equal teams; ± per point of rebounding difference. */
+  offRebBase: 0.27,
+  offRebPerPoint: 0.004,
+  /** Assisted share of made baskets by shot type. */
+  assistShare: { rim: 0.45, mid: 0.38, three: 0.72 } as Record<'rim' | 'mid' | 'three', number>,
+  /** Assist weight by position (multiplied by passing skill). */
+  assistWeight: { PG: 3.2, SG: 1.4, SF: 1.1, PF: 0.8, C: 0.7 } as Record<Position, number>,
+  /** Rebound weight by position (multiplied by rebounding skill). */
+  reboundWeight: { PG: 0.45, SG: 0.55, SF: 0.85, PF: 1.35, C: 1.6 } as Record<Position, number>,
 
-  // --- Injuries and substitutions ------------------------------------------
-  /** Probability per player per 90 minutes of an in-match injury. */
-  injuryPer90: 0.012,
-  maxSubs: 5,
-  /** Planned (tactical/fatigue) substitutions happen in this minute range. */
-  subMinuteRange: [55, 85] as [number, number],
-  /** Number of planned subs: random in this range. */
-  plannedSubs: [2, 4] as [number, number],
+  // --- Home court, clutch ------------------------------------------------------
+  /** Home team: extra make probability and fewer turnovers. */
+  homeMakeBonus: 0.02,
+  homeTurnoverBonus: 0.01,
 
-  // --- In-match fatigue -----------------------------------------------------
-  /** Energy lost per minute by a player with 50 physical (less if fitter). */
-  energyDrainPerMinute: 0.1,
+  // --- Rotation ---------------------------------------------------------------
+  /** Energy (0-100) lost per minute on the floor by a 50-stamina player; regained per minute on the bench. */
+  energyDrainPerMinute: 2.7,
+  energyRecoveryPerMinute: 2.6,
+  /** In-game performance from energy: factor = 1 - energyImpact × (100 - energy) / 100. */
+  energyImpact: 0.55,
+  /** A substitute comes in when he is at least this much better than the tired player (hysteresis). */
+  subMargin: 1.04,
+  /** Below this energy a player asks for a rest: his rotation value drops by `tiredPenalty`. */
+  restEnergy: 76,
+  tiredPenalty: 0.86,
+  /** A rested player is ready to come back at this energy (or close to his fitness). */
+  readyEnergy: 90,
+  /** Garbage time: last minutes of a game decided by this margin, the bench plays. */
+  garbageMargin: 18,
+  garbageSeconds: 240,
+
+  // --- Discipline and injuries ----------------------------------------------------
+  /** Ejections (disqualifying / second unsportsmanlike foul) per team per game. */
+  ejectionsPerTeam: 0.012,
+  /** Ban after an ejection. */
+  ejectionBan: 1,
+  /** Probability per player per 40 minutes of an in-game injury. */
+  injuryPer40: 0.011,
 };
 
-/** Injury types and duration ranges (matches missed). */
+/** Injury types and duration ranges (games missed). */
 export const INJURIES: { type: string; weight: number; min: number; max: number }[] = [
   { type: 'Contusione', weight: 30, min: 1, max: 1 },
-  { type: 'Affaticamento muscolare', weight: 22, min: 1, max: 2 },
-  { type: 'Distorsione alla caviglia', weight: 18, min: 2, max: 4 },
-  { type: 'Stiramento', weight: 15, min: 2, max: 5 },
-  { type: 'Lesione muscolare', weight: 9, min: 4, max: 8 },
-  { type: 'Infortunio al ginocchio', weight: 4, min: 6, max: 15 },
-  { type: 'Frattura', weight: 2, min: 10, max: 25 },
+  { type: 'Distorsione alla caviglia', weight: 24, min: 1, max: 4 },
+  { type: 'Affaticamento muscolare', weight: 18, min: 1, max: 2 },
+  { type: 'Stiramento', weight: 12, min: 2, max: 5 },
+  { type: 'Infortunio alla schiena', weight: 7, min: 2, max: 6 },
+  { type: 'Lesione muscolare', weight: 6, min: 4, max: 9 },
+  { type: 'Infortunio al ginocchio', weight: 2.5, min: 8, max: 20 },
+  { type: 'Rottura del tendine d’Achille', weight: 0.5, min: 25, max: 45 },
 ];
 
 // ---------------------------------------------------------------------------
@@ -384,15 +347,13 @@ export const INJURIES: { type: string; weight: number; min: number; max: number 
 
 export const FATIGUE = {
   /**
-   * Fitness lost by playing 90 minutes, for a player with 50 physical.
-   * Scaled by minutes played; each physical point above 50 reduces it by
-   * `physicalRelief` (a 90-physical player loses ~30% less).
+   * Fitness lost by playing 40 minutes, for a player with 50 stamina. Scaled
+   * by minutes played; each stamina point above 50 reduces it by
+   * `physicalRelief` (a 90-stamina player loses ~30% less).
    */
-  matchCost: 17,
+  matchCost: 16,
   physicalRelief: 0.0075,
-  /** Goalkeepers tire much less (so they are not rotated like outfielders). */
-  goalkeeperFactor: 0.3,
-  /** Fitness recovered by every player at each round (rest between matches). */
+  /** Fitness recovered by every player at each round (rest between games). */
   recoveryPerRound: 11,
   /** Fitness of injured players does not drop below this. */
   minFitness: 40,
@@ -414,14 +375,14 @@ export const PROGRESSION = {
   ],
   /** Average yearly change after the peak, by age (upper bound inclusive). */
   decline: [
-    { maxAge: 28, delta: 0 },
-    { maxAge: 29, delta: -0.7 },
-    { maxAge: 30, delta: -1.1 },
-    { maxAge: 31, delta: -1.7 },
-    { maxAge: 32, delta: -2.3 },
-    { maxAge: 33, delta: -2.9 },
-    { maxAge: 34, delta: -3.5 },
-    { maxAge: 99, delta: -4.5 },
+    { maxAge: 29, delta: 0 },
+    { maxAge: 30, delta: -0.6 },
+    { maxAge: 31, delta: -1.0 },
+    { maxAge: 32, delta: -1.6 },
+    { maxAge: 33, delta: -2.2 },
+    { maxAge: 34, delta: -2.8 },
+    { maxAge: 35, delta: -3.4 },
+    { maxAge: 99, delta: -4.4 },
   ],
   /** Random part of the yearly change (standard deviation, OVR points). */
   noiseSd: 1.8,
@@ -431,11 +392,11 @@ export const PROGRESSION = {
   potentialDriftMaxAge: 23,
   /**
    * How the change is spread over attributes when declining: speed and
-   * physique fall faster, technique slower.
+   * athleticism fall faster, shooting and basketball IQ slower.
    */
   declineAttributeFactor: {
-    pace: 1.7, stamina: 1.5, strength: 1.1, finishing: 0.7, longShots: 0.6, heading: 0.8, passing: 0.5, vision: 0.3, crossing: 0.7,
-    dribbling: 1.0, ballControl: 0.6, tackling: 0.9, marking: 0.6, positioning: 0.4, composure: 0.2, diving: 1.1, handling: 0.8, reflexes: 1.2,
+    speed: 1.7, athleticism: 1.7, stamina: 1.4, strength: 0.9, finishing: 0.9, post: 0.6, midRange: 0.5, threePoint: 0.5, freeThrow: 0.3,
+    ballHandling: 0.8, passing: 0.4, perimeterDef: 1.3, interiorDef: 0.9, steal: 1.2, block: 1.3, rebounding: 1.0, iq: 0.2, composure: 0.2,
   } as Partial<Record<AttributeKey, number>>,
   /** Random noise per attribute (standard deviation) in each yearly update. */
   attributeNoiseSd: 1.2,
@@ -444,35 +405,35 @@ export const PROGRESSION = {
 export const RETIREMENT = {
   /** Probability of retiring at the end of the season, by age (upper bound inclusive). */
   byAge: [
-    { maxAge: 31, p: 0 },
-    { maxAge: 32, p: 0.04 },
-    { maxAge: 33, p: 0.1 },
-    { maxAge: 34, p: 0.25 },
-    { maxAge: 35, p: 0.45 },
-    { maxAge: 36, p: 0.65 },
-    { maxAge: 37, p: 0.85 },
+    { maxAge: 32, p: 0 },
+    { maxAge: 33, p: 0.05 },
+    { maxAge: 34, p: 0.12 },
+    { maxAge: 35, p: 0.25 },
+    { maxAge: 36, p: 0.45 },
+    { maxAge: 37, p: 0.65 },
+    { maxAge: 38, p: 0.85 },
     { maxAge: 99, p: 1 },
   ],
   /** Extra probability for players without a club (aged 30+). */
   freeAgentBonus: 0.3,
-  /** Free agents unsigned for over a season leave professional football with this probability. */
+  /** Free agents unsigned for over a season leave professional basketball with this probability. */
   idleFreeAgentExit: 0.6,
   /** Extra probability for weak veterans (aged 30+, OVR below this). */
-  weakOvr: 58,
+  weakOvr: 56,
   weakBonus: 0.15,
 };
 
 export const YOUTH = {
-  /** New academy players per team per season: random in [min, max], +1 at level 4-5. */
+  /** New youth-team players per club per season: random in [min, max], +1 at level 4-5. */
   perTeamMin: 1,
   perTeamMax: 2,
   ageMin: 15,
   ageMax: 17,
-  /** Academy players at world creation. */
-  initialSize: 5,
-  /** Maximum academy squad size (the weakest prospects are released). */
-  squadMax: 14,
-  /** Academy players reaching this age must join the first team or leave. */
+  /** Youth players at world creation. */
+  initialSize: 4,
+  /** Maximum youth squad size (the weakest prospects are released). */
+  squadMax: 10,
+  /** Youth players reaching this age must join the first team or leave. */
   graduationAge: 20,
   /**
    * Their OVR is around (level - gap), with this spread. The level mixes the
@@ -486,34 +447,34 @@ export const YOUTH = {
   levelOvrBonus: 1,
   levelPotentialBonus: 1,
   /** Free agents kept available on the market after each off-season, per league. */
-  freeAgentPoolPerLeague: 8,
-  /** Scouting: chance that a new academy player comes from the scouted country / plays the scouted role. */
+  freeAgentPoolPerLeague: 10,
+  /** Scouting: chance that a new youth player comes from the scouted country / plays the scouted role. */
   scoutRegionChance: 0.7,
   scoutRoleChance: 0.75,
   /** A network abroad finds slightly better prospects, at a yearly cost (home focus is cheaper). */
   scoutAbroadPotential: 2,
-  scoutAbroadCost: 900_000,
-  scoutHomeCost: 250_000,
+  scoutAbroadCost: 160_000,
+  scoutHomeCost: 45_000,
   /** Development loans: minimum age, target club level (player OVR + gap), appearances for the full bonus. */
   loanMinAge: 17,
   loanLevelGap: 4,
   loanRegularApps: 15,
 };
 
-/** In-season training of academy players. */
+/** In-season training of youth players. */
 export const TRAINING = {
-  /** Academy players train (develop a little) every this many rounds. */
+  /** Youth players train (develop a little) every this many rounds. */
   everyRounds: 4,
   /** Growth multiplier by academy level (index = level). */
   levelGrowth: [0, 0.85, 0.95, 1.05, 1.15, 1.25],
   /** Attribute emphasis of each focus (others get `otherFactor`). */
   focus: {
     bilanciato: [],
-    tecnica: ['passing', 'vision', 'crossing', 'dribbling', 'ballControl'],
-    tiro: ['finishing', 'longShots', 'heading', 'composure'],
-    difesa: ['tackling', 'marking', 'positioning', 'heading'],
-    fisico: ['pace', 'stamina', 'strength'],
-    portiere: ['diving', 'handling', 'reflexes', 'positioning'],
+    regia: ['ballHandling', 'passing', 'iq'],
+    tiro: ['finishing', 'midRange', 'threePoint', 'freeThrow'],
+    difesa: ['perimeterDef', 'interiorDef', 'steal', 'block'],
+    fisico: ['speed', 'athleticism', 'stamina', 'strength'],
+    lunghi: ['post', 'rebounding', 'block', 'interiorDef', 'strength'],
   } as Record<string, AttributeKey[]>,
   focusFactor: 2,
   otherFactor: 0.75,
@@ -530,30 +491,30 @@ export const CONTRACTS = {
   /** A player's renewal request = salary demand × a personal factor in this range. */
   askFactorMin: 0.95,
   askFactorMax: 1.25,
-  maxYears: 5,
+  maxYears: 4,
   /**
    * CPU teams renew a player whose contract expires if he is among the best
    * `keepTopN` of the squad or young (≤ keepYoungAge); others leave with
    * probability `releaseChance`.
    */
-  keepTopN: 18,
+  keepTopN: 9,
   keepYoungAge: 22,
-  releaseChance: 0.75,
+  releaseChance: 0.7,
 };
 
 export const TRANSFERS = {
   /** New contracts after a transfer last this many seasons. */
-  contractYears: 3,
+  contractYears: 2,
   /** Roster limits for the user's team (CPU teams use GENERATION min/max). */
-  userMaxRoster: 32,
-  userMinRoster: 18,
+  userMaxRoster: 16,
+  userMinRoster: 11,
   /**
    * CPU clubs refuse to sell only below this squad size (a rare case): after
    * any sale or loan they sign a replacement, refilling up to cpuRefillTo.
    */
-  cpuSaleFloor: 20,
-  cpuRefillTo: 23,
-  /** Minimum goalkeepers every squad keeps. */
+  cpuSaleFloor: 11,
+  cpuRefillTo: 13,
+  /** Minimum centres every squad keeps. */
   minGoalkeepers: 2,
   /** CPU teams only buy a player at least this much better than their weakest starter in the role. */
   cpuUpgradeMargin: 2,
@@ -562,10 +523,10 @@ export const TRANSFERS = {
 /** Transfer market: windows, negotiations, CPU behaviour. */
 export const MARKET = {
   /** The summer window stays open for the first matchdays of the season (global calendar). */
-  summerTailRounds: 2,
-  /** Winter window: open before playing these matchdays (inclusive, global calendar of 46 days). */
-  winterFrom: 23,
-  winterTo: 26,
+  summerTailRounds: 3,
+  /** In-season window (basketball rosters change during the season): open on these days (inclusive). */
+  winterFrom: 12,
+  winterTo: 28,
   /** Market days in the off-season played automatically when the season ends. */
   offseasonAutoDays: 3,
   /** Pending offers expire after this many market days. */
@@ -574,13 +535,13 @@ export const MARKET = {
   // --- What a club asks for its players ------------------------------------
   /** Multiplier on market value by the player's rank in his club (by OVR). */
   importance: [
-    { maxRank: 5, factor: 1.6 },
-    { maxRank: 11, factor: 1.35 },
-    { maxRank: 18, factor: 1.1 },
+    { maxRank: 3, factor: 1.6 },
+    { maxRank: 6, factor: 1.35 },
+    { maxRank: 10, factor: 1.1 },
     { maxRank: 99, factor: 0.9 },
   ],
   listedDiscount: 0.85,
-  /** Contract ending this season: the club sells for less. */
+  /** Contract ending this season: the club releases him for less. */
   expiringDiscount: 0.6,
   /** Club with negative cash sells for less. */
   brokeDiscount: 0.85,
@@ -591,7 +552,7 @@ export const MARKET = {
 
   // --- CPU behaviour --------------------------------------------------------
   /** Probability that a CPU club looks for a signing on a market day (in season / off-season). */
-  cpuActivitySeason: 0.45,
+  cpuActivitySeason: 0.35,
   cpuActivityOffseason: 0.7,
   /** CPU offers for user players: fee = value × random factor in this range. */
   offerFeeMin: 0.95,
@@ -603,11 +564,11 @@ export const MARKET = {
   /** Proposals are made at this share of the asking price. */
   proposalDiscount: 0.95,
   /** CPU clubs put on the transfer list players ranked below this in their squad (aged 24+). */
-  cpuListFromRank: 20,
+  cpuListFromRank: 11,
   /** Probability per market day of an opportunistic bid for one of the user's best players. */
-  opportunisticBidChance: 0.5,
+  opportunisticBidChance: 0.4,
   /** CPU clubs never sell their best N players to another CPU club (protects weak teams). */
-  cpuProtectedTop: 6,
+  cpuProtectedTop: 3,
   /** Extra interest in listed players (selection weight). */
   listedInterest: 2,
 
@@ -615,7 +576,7 @@ export const MARKET = {
   /** Loan fee = this share of the market value. */
   loanFeeShare: 0.1,
   /** CPU clubs lend only players ranked below this in their squad. */
-  loanMinRank: 14,
+  loanMinRank: 9,
 
   // --- Quick sale -------------------------------------------------------------
   /** "Sell now" to the best interested club at this share of the market value. */
@@ -624,58 +585,66 @@ export const MARKET = {
 
 
 /**
- * Club economy. "Size" = (reputation / 100)³: a reputation-90 club has size
- * 0.73, a reputation-50 club 0.125, so revenues follow the (steep) wage bills
- * of big and small clubs. Season amounts are spread over the rounds.
+ * Club economy, on the scale of European basketball (budgets from under a
+ * million in the second divisions to 40M+ for the richest clubs of the top
+ * continental competition). "Size" = (reputation / 100)³. Most clubs live on
+ * their owner's contribution and on sponsors (the main sponsor often names
+ * the team); TV money is small. Season amounts are spread over the
+ * regular-season days.
  */
 export const FINANCE = {
-  // --- Supporters and stadium ------------------------------------------------
+  // --- Supporters and arena ----------------------------------------------------
   /** Supporter base = fansBase + fansPerSize × size. */
-  fansBase: 30_000,
-  fansPerSize: 600_000,
+  fansBase: 15_000,
+  fansPerSize: 100_000,
   /** Share of the supporter base that wants a ticket for a home game (at reference price, average form). */
-  attendanceShare: 0.075,
-  /** Initial stadium capacity = demand × this (big clubs often sell out). */
-  initialCapacityRatio: 0.95,
-  minCapacity: 12_000,
-  maxCapacity: 80_000,
+  attendanceShare: 0.1,
+  /** Initial arena capacity = demand × this (big clubs often sell out). */
+  initialCapacityRatio: 1.0,
+  minCapacity: 2_500,
+  maxCapacity: 20_000,
   /** Reference ticket price = base + perRep × reputation. */
-  ticketPriceBase: 16,
-  ticketPricePerRep: 0.26,
+  ticketPriceBase: 10,
+  ticketPricePerRep: 0.25,
   /** Demand changes with (reference / price)^elasticity. */
   priceElasticity: 1.3,
   minTicketPrice: 5,
-  maxTicketPrice: 150,
+  maxTicketPrice: 120,
   /** Recent form (last 5 results) changes attendance and merchandising by up to ±this. */
   formEffect: 0.15,
 
   // --- Other income (per season) ---------------------------------------------
-  /** TV rights and sponsors = tvBase + tvPerSize × size. */
-  tvBase: 1_000_000,
-  tvPerSize: 34_000_000,
+  /** TV rights = tvBase + tvPerSize × size (× league economy). */
+  tvBase: 120_000,
+  tvPerSize: 1_800_000,
   /** Merchandising = supporters × merchPerFan × (1 + merchLevelBonus × (level - 1)). */
-  merchPerFan: 6,
+  merchPerFan: 4,
   merchLevelBonus: 0.3,
+  /** Owner's contribution = ownerBase + ownerPerSize × size (× league economy). */
+  ownerBase: 250_000,
+  ownerPerSize: 11_000_000,
 
   // --- Costs (per season) ----------------------------------------------------
-  /** Stadium upkeep per seat. */
-  maintenancePerSeat: 45,
-  /** Youth academy running cost by level (index = level). */
-  youthCost: [0, 600_000, 1_200_000, 2_000_000, 3_200_000, 4_800_000],
+  /** Arena rent and upkeep per seat. */
+  maintenancePerSeat: 55,
+  /** Youth sector running cost by level (index = level). */
+  youthCost: [0, 100_000, 200_000, 350_000, 550_000, 800_000],
 
   // --- Investments -------------------------------------------------------------
   /** Seats added by one expansion, cost per seat; ready at the start of the next season. */
-  expansionSeats: 5_000,
-  seatCost: 1_600,
+  expansionSeats: 1_000,
+  seatCost: 2_500,
   /** Cost to reach each merchandising level (index = target level). */
-  merchUpgradeCost: [0, 0, 2_500_000, 5_000_000, 9_000_000, 14_000_000],
-  /** Cost to reach each youth academy level (index = target level). */
-  youthUpgradeCost: [0, 0, 3_000_000, 6_000_000, 10_000_000, 16_000_000],
+  merchUpgradeCost: [0, 0, 400_000, 800_000, 1_500_000, 2_500_000],
+  /** Cost to reach each youth sector level (index = target level). */
+  youthUpgradeCost: [0, 0, 500_000, 1_000_000, 1_800_000, 3_000_000],
 
   // --- End of season -----------------------------------------------------------
-  /** Prize money: champion gets the first value, last place the last (linear). */
-  prizeFirst: 12_000_000,
-  prizeLast: 1_000_000,
+  /** Prize money: first of the table gets the first value, last place the last (linear). */
+  prizeFirst: 900_000,
+  prizeLast: 50_000,
+  /** Playoff gates: share of a regular-season gate (sold-out arenas, higher prices). */
+  playoffGateFactor: 1.3,
   /** Reputation change per table position above/below the expected one. */
   reputationPerPosition: 0.6,
   /** Each season reputation moves this share of the way back to the club's tier value. */
@@ -683,8 +652,8 @@ export const FINANCE = {
   /** Supporters grow/shrink by this share per position above/below expectations. */
   fanGrowthPerPosition: 0.01,
   championFanBonus: 0.05,
-  /** The board allows yearly wages up to this share of the expected revenue. */
-  wageBudgetShare: 0.95,
+  /** The board allows yearly wages up to this share of the expected revenue (after costs). */
+  wageBudgetShare: 0.9,
   /** The user's wage cap is at least this much above the current wage bill at the start of a season. */
   userWageHeadroom: 0.1,
   /** Rich clubs may also spend this share of their cash on wages each season. */
@@ -692,22 +661,22 @@ export const FINANCE = {
   /** CPU clubs over the wage budget by more than this factor release players. */
   cpuWageTolerance: 1.2,
   /** Initial cash = cashBase + cashPerSize × size. */
-  cashBase: 4_000_000,
-  cashPerSize: 26_000_000,
+  cashBase: 300_000,
+  cashPerSize: 4_000_000,
 
   // --- Season tickets ----------------------------------------------------------
   /** Reference season-ticket price = this many home-game tickets. */
-  seasonTicketGames: 14,
-  /** Most of the stadium that can be sold as season tickets. */
+  seasonTicketGames: 12,
+  /** Most of the arena that can be sold as season tickets. */
   seasonTicketMaxShare: 0.65,
   /** Share of the ticket demand buying a season ticket at the reference price. */
   seasonTicketShare: 0.45,
   seasonTicketElasticity: 1.6,
 
   // --- Sponsors ----------------------------------------------------------------
-  /** Main sponsor money per season = sponsorPerSize × size × econ (+ base), with offers ±. */
-  sponsorBase: 300_000,
-  sponsorPerSize: 9_000_000,
+  /** Main (naming) sponsor money per season = sponsorPerSize × size × econ (+ base), with offers ±. */
+  sponsorBase: 250_000,
+  sponsorPerSize: 8_000_000,
   /** Offers made each summer to clubs without a running contract. */
   sponsorOffers: 3,
 
@@ -722,8 +691,8 @@ export const FINANCE = {
 
   // --- Training centre -------------------------------------------------------------
   /** Running cost by level (index = level), scaled by the league economy. */
-  trainingCost: [0, 500_000, 1_000_000, 1_800_000, 2_800_000, 4_200_000],
-  trainingUpgradeCost: [0, 0, 2_500_000, 5_000_000, 8_000_000, 12_000_000],
+  trainingCost: [0, 80_000, 160_000, 300_000, 480_000, 700_000],
+  trainingUpgradeCost: [0, 0, 400_000, 800_000, 1_400_000, 2_200_000],
   /** Extra fitness recovered per matchday and injury reduction per level above 1. */
   trainingRecoveryBonus: 0.8,
   trainingInjuryReduction: 0.07,
@@ -748,67 +717,59 @@ export const FINANCE = {
 // ---------------------------------------------------------------------------
 
 /**
- * Three continental club competitions on the real model (since 2024/25):
- * a 36-team league phase (8 matches against different opponents), places
- * 1-8 straight to the round of 16, 9-24 to a two-legged play-off, then
- * two-legged rounds up to a one-off final at a neutral venue.
- * Money is on the real UEFA scale divided by 5, like the rest of the game.
+ * Three continental club competitions on the real model, with generic names:
+ *
+ * - "Eurolega" (el): 18 clubs with multi-year licences, double round robin
+ *   (34 rounds), play-in for places 7-10, best-of-five playoffs (2-2-1),
+ *   Final Four at a neutral venue (semi-finals, third place, final).
+ * - "Eurocup" (ec): 20 clubs in two groups of 10 (18 rounds), one-game
+ *   eighth-finals, quarter-finals and semi-finals at the better-placed club,
+ *   best-of-three final. The winner gets a licence for the next Eurolega.
+ * - "Champions" (bcl): 32 clubs in eight groups of four (6 rounds), the top
+ *   two to best-of-three eighth-finals and quarter-finals, Final Four.
+ *
+ * Days: European nights are midweek days (x.5) of the shared calendar.
  */
 export const EUROPE = {
-  teams: 36,
-  leaguePhaseMatches: 8,
-  /** Global matchdays (x.5 = midweek) of each phase; knockouts list leg 1 and leg 2. */
-  days: {
-    lp: [3.5, 6.5, 9.5, 12.5, 16.5, 19.5, 22.5, 27.5],
-    po: [29.5, 31.5],
-    r16: [33.5, 35.5],
-    qf: [37.5, 39.5],
-    sf: [41.5, 43.5],
-    f: [45.5],
-  } as Record<string, number[]>,
-  /** Places of each country's top flight, by competition (in table order: first places to the top competition). */
+  /** Places of each country by competition. Eurolega places go to the licensed clubs (highest base reputation). */
   allocation: {
-    ucl: { en: 5, es: 5, it: 5, de: 5, fr: 4, pt: 3, nl: 3, tr: 2, gr: 2, hr: 2 },
-    uel: { en: 4, es: 4, it: 4, de: 4, fr: 4, pt: 4, nl: 4, tr: 4, gr: 3, hr: 1 },
-    uecl: { en: 3, es: 3, it: 3, de: 3, fr: 3, pt: 4, nl: 4, tr: 5, gr: 5, hr: 3 },
+    el: { es: 4, it: 2, tr: 2, gr: 2, fr: 3, de: 2, lt: 1, rs: 2 },
+    ec: { es: 3, it: 4, tr: 4, gr: 2, fr: 2, de: 2, lt: 1, rs: 2 },
+    bcl: { es: 4, it: 4, tr: 4, gr: 4, fr: 4, de: 4, lt: 3, rs: 5 },
   } as Record<string, Record<string, number>>,
-  /** Prize money per competition. */
+  /** Prize money per competition: participation, per regular-season win, per round reached, winner. */
   prizes: {
-    ucl: { start: 3_700_000, win: 420_000, draw: 140_000, po: 200_000, r16: 2_200_000, qf: 2_500_000, sf: 3_000_000, f: 3_700_000, champion: 1_300_000, rankPool: 5_500_000 },
-    uel: { start: 860_000, win: 90_000, draw: 30_000, po: 60_000, r16: 350_000, qf: 500_000, sf: 560_000, f: 920_000, champion: 800_000, rankPool: 1_300_000 },
-    uecl: { start: 630_000, win: 80_000, draw: 27_000, po: 40_000, r16: 200_000, qf: 400_000, sf: 500_000, f: 600_000, champion: 400_000, rankPool: 700_000 },
+    el: { start: 1_500_000, win: 50_000, pi: 100_000, r16: 0, qf: 300_000, sf: 600_000, f: 800_000, champion: 1_200_000, rankPool: 2_000_000 },
+    ec: { start: 250_000, win: 15_000, pi: 0, r16: 40_000, qf: 60_000, sf: 100_000, f: 150_000, champion: 300_000, rankPool: 200_000 },
+    bcl: { start: 150_000, win: 10_000, pi: 0, r16: 30_000, qf: 50_000, sf: 100_000, f: 150_000, champion: 600_000, rankPool: 150_000 },
   } as Record<string, Record<string, number>>,
   /** European nights: ticket price multiplier and extra demand. */
-  ticketPriceFactor: 1.4,
+  ticketPriceFactor: 1.35,
   demandFactor: 1.25,
-  /** Coefficient points (per season) for seeding: win, draw and stage bonuses. */
-  coeffWin: 2,
-  coeffDraw: 1,
-  coeffStage: { lp: 0, po: 0, r16: 2, qf: 3, sf: 4, f: 5, w: 6 } as Record<string, number>,
-  /** Penalty shoot-out: chance per kick. */
+  /** Coefficient points (per season) for seeding: win and stage bonuses. */
+  coeffWin: 1,
+  coeffDraw: 0,
+  coeffStage: { lp: 0, pi: 1, r16: 1, qf: 2, sf: 4, f: 5, w: 6 } as Record<string, number>,
+  /** Unused (no shoot-outs in basketball), kept for the shared helpers. */
   penaltyScore: 0.76,
 };
 
 // ---------------------------------------------------------------------------
-// Revenues (real model) and financial fair play
+// Revenues and financial rules
 // ---------------------------------------------------------------------------
 
 export const REVENUE = {
-  /**
-   * League TV pool split (Serie A model): equal share, merit (last season's
-   * position, 5-season trend) and "history and audience" (supporters).
-   */
-  tvEqual: 0.35,
-  tvMerit: 0.25,
-  tvAudience: 0.4,
-  /** Merit weights decrease linearly from the first to the last place; promoted clubs count as last. Audience = each club's own TV appeal (supporters, history). */
+  /** League TV pool split: equal share, merit (last season's position), audience (supporters). */
+  tvEqual: 0.5,
+  tvMerit: 0.3,
+  tvAudience: 0.2,
   /** Sponsors and merchandising grow with European exposure. */
-  euroSponsorBonus: { ucl: 0.2, uel: 0.08, uecl: 0.04 } as Record<string, number>,
+  euroSponsorBonus: { el: 0.25, ec: 0.1, bcl: 0.06 } as Record<string, number>,
   /** Expected European income used by the board: share of the participation fee plus last season's European money. */
   euroBudgetShare: 0.8,
-  /** Financial fair play: squad cost (wages) over operating revenue above this triggers a warning, a fine above `ffpFineRatio`. */
-  ffpWarnRatio: 0.8,
-  ffpFineRatio: 0.9,
+  /** Financial rules of the European competitions: wages over operating revenue above this triggers a warning, a fine above `ffpFineRatio`. */
+  ffpWarnRatio: 0.85,
+  ffpFineRatio: 0.95,
   /** Fine = this share of the excess wages. */
   ffpFineShare: 0.25,
   /** Seasons of accounts kept. */
@@ -829,34 +790,34 @@ export const TEAM_TRAINING = {
   /** In-season growth of first-team players (≤ maxAge) by intensity, as a share of their yearly expected growth. */
   growth: { bassa: -0.1, normale: 0, alta: 0.15 } as Record<string, number>,
   growthMaxAge: 24,
-  /** Match effect of the focus on the team units. */
+  /** Game effect of the focus on the team units. */
   focus: {
-    bilanciato: { attack: 1, midfield: 1, defense: 1 },
-    attacco: { attack: 1.03, midfield: 1, defense: 0.985 },
-    difesa: { attack: 0.985, midfield: 1, defense: 1.03 },
-    possesso: { attack: 0.995, midfield: 1.03, defense: 0.995 },
-    fisico: { attack: 1, midfield: 1, defense: 1 },
-    tattica: { attack: 1, midfield: 1, defense: 1 },
-  } as Record<string, { attack: number; midfield: number; defense: number }>,
-  /** Physical focus: less fatigue in matches. */
+    bilanciato: { attack: 1, defense: 1, rebound: 1 },
+    attacco: { attack: 1.02, defense: 0.99, rebound: 1 },
+    difesa: { attack: 0.99, defense: 1.02, rebound: 1 },
+    rimbalzi: { attack: 0.995, defense: 0.995, rebound: 1.04 },
+    fisico: { attack: 1, defense: 1, rebound: 1 },
+    tattica: { attack: 1, defense: 1, rebound: 1 },
+  } as Record<string, { attack: number; defense: number; rebound: number }>,
+  /** Physical focus: less fatigue in games. */
   physicalFatigue: 0.9,
   /** Attributes emphasised by each focus in in-season development. */
   attrs: {
     bilanciato: [],
-    attacco: ['finishing', 'longShots', 'dribbling', 'composure'],
-    difesa: ['tackling', 'marking', 'positioning', 'heading'],
-    possesso: ['passing', 'vision', 'ballControl'],
-    fisico: ['pace', 'stamina', 'strength'],
-    tattica: ['positioning', 'vision', 'composure'],
+    attacco: ['finishing', 'midRange', 'threePoint', 'freeThrow', 'ballHandling'],
+    difesa: ['perimeterDef', 'interiorDef', 'steal', 'block'],
+    rimbalzi: ['rebounding', 'strength', 'athleticism'],
+    fisico: ['speed', 'athleticism', 'stamina', 'strength'],
+    tattica: ['iq', 'passing', 'composure'],
   } as Record<string, AttributeKey[]>,
-  /** Formation familiarity: gain per matchday for the formation in use (×2 with the tactical focus), decay of the others, floor. */
+  /** Lineup familiarity: gain per matchday for the starting five in use (×2 with the tactical focus), decay of the others, floor. */
   familiarityGain: 6,
   familiarityDecay: 1,
   familiarityFloor: 50,
-  /** Default familiarity of a formation never used. */
+  /** Default familiarity of a lineup never used. */
   familiarityDefault: 55,
   /** Unit multiplier = 1 - familiarityPenalty × (100 - familiarity) / 100. */
-  familiarityPenalty: 0.07,
+  familiarityPenalty: 0.05,
 };
 
 // ---------------------------------------------------------------------------
@@ -864,25 +825,26 @@ export const TEAM_TRAINING = {
 // ---------------------------------------------------------------------------
 
 export const INTL = {
-  /** Players per call-up. */
-  squadSize: 23,
-  /** International breaks: after these global matchdays (two matches each). */
-  breaks: [6, 13, 30, 38],
+  /** Players per call-up (12 at FIBA tournaments). */
+  squadSize: 12,
+  /** FIBA windows: after these global matchdays (two games each). */
+  breaks: [7, 17, 30],
   /** Strength when a nation has fewer players than needed: their places are filled at this OVR. */
-  fillerOvr: 58,
-  /** Fitness lost by called-up players at each break; injury chance per player. */
-  breakFatigue: 8,
-  breakInjury: 0.02,
-  /** Poisson goal model: base goals, strength scale (OVR points), home advantage. */
-  baseGoals: 1.25,
-  strengthScale: 9,
-  homeAdvantage: 0.2,
+  fillerOvr: 56,
+  /** Fitness lost by called-up players at each window; injury chance per player. */
+  breakFatigue: 6,
+  breakInjury: 0.015,
+  /** Score model: average points per team, points per OVR point of difference, home advantage, spread. */
+  baseGoals: 78,
+  strengthScale: 1.6,
+  homeAdvantage: 3,
+  scoreSd: 11,
   /** Elo K factor (friendlies use half). */
   eloK: 30,
-  /** Mid-season tournament (Africa Cup): matchdays during which called-up players are away. */
-  winterAway: [23, 26],
+  /** Unused: no mid-season tournaments in basketball. */
+  winterAway: [0, -1],
   /** Players who played a summer tournament start the season at this fitness. */
-  tiredFitness: 82,
+  tiredFitness: 84,
 };
 
 // ---------------------------------------------------------------------------
@@ -897,63 +859,67 @@ export const COACH = {
   ovrPerRep: 0.47,
   ovrNoise: 5,
   attrNoise: 9,
-  ageRange: [36, 66] as [number, number],
+  ageRange: [34, 68] as [number, number],
   /** Free coaches kept on the market (share of the number of clubs, minimum). */
   freePoolShare: 0.3,
   freePoolMin: 20,
-  /** Match effect: units × (1 + qualityImpact × (quality − 60)), quality = 0.7 tattica + 0.3 motivazione. */
+  /** Game effect: units × (1 + qualityImpact × (quality − 60)), quality = 0.7 tattica + 0.3 motivazione. */
   qualityImpact: 0.0012,
-  /** Unit multipliers of each style at full suitability (strength = 0.4 + 0.6 × fit). */
+  /** Unit multipliers of each style at full suitability (strength = 0.4 + 0.6 × fit), and pace. */
   styles: {
-    equilibrato: { attack: 1, midfield: 1, defense: 1 },
-    offensivo: { attack: 1.04, midfield: 1, defense: 0.965 },
-    difensivo: { attack: 0.965, midfield: 1, defense: 1.04 },
-    possesso: { attack: 0.99, midfield: 1.04, defense: 0.99 },
-    contropiede: { attack: 1.03, midfield: 0.97, defense: 1.015 },
-    pressing: { attack: 1.015, midfield: 1.03, defense: 0.99 },
-  } as Record<CoachStyle, { attack: number; midfield: number; defense: number }>,
+    equilibrato: { attack: 1, defense: 1, rebound: 1 },
+    perimetro: { attack: 1.03, defense: 0.985, rebound: 0.98 },
+    interno: { attack: 1.015, defense: 1, rebound: 1.03 },
+    difensivo: { attack: 0.975, defense: 1.04, rebound: 1.01 },
+    transizione: { attack: 1.025, defense: 0.985, rebound: 0.99 },
+    pressing: { attack: 1, defense: 1.03, rebound: 0.98 },
+  } as Record<CoachStyle, { attack: number; defense: number; rebound: number }>,
+  /** Pace of each style (multiplier on the possessions of a game). */
+  stylePace: { equilibrato: 1, perimetro: 1.01, interno: 0.97, difensivo: 0.96, transizione: 1.05, pressing: 1.03 } as Record<CoachStyle, number>,
+  /** Share of threes multiplier of each style. */
+  styleThrees: { equilibrato: 1, perimetro: 1.18, interno: 0.82, difensivo: 0.97, transizione: 1.05, pressing: 1 } as Record<CoachStyle, number>,
   /** Attributes that make a squad suited to each style. */
   styleAttrs: {
     equilibrato: [],
-    offensivo: ['finishing', 'dribbling', 'crossing', 'longShots'],
-    difensivo: ['tackling', 'marking', 'positioning', 'strength'],
-    possesso: ['passing', 'vision', 'ballControl', 'composure'],
-    contropiede: ['pace', 'finishing', 'vision', 'stamina'],
-    pressing: ['stamina', 'pace', 'tackling', 'strength'],
+    perimetro: ['threePoint', 'midRange', 'passing', 'ballHandling'],
+    interno: ['post', 'finishing', 'rebounding', 'strength'],
+    difensivo: ['perimeterDef', 'interiorDef', 'block', 'iq'],
+    transizione: ['speed', 'athleticism', 'finishing', 'stamina'],
+    pressing: ['steal', 'perimeterDef', 'stamina', 'speed'],
   } as Record<CoachStyle, AttributeKey[]>,
   /** Suitability of the balanced style (the others depend on the squad). */
   balancedFit: 0.55,
   /**
    * Fit = 0.5 + (style attributes − all attributes − offset) / spread, clamped
-   * to 0-1. Offsets and spreads are calibrated on generated squads so that an
-   * average squad suits every style about 0.5 (± 0.12).
+   * to 0-1. Calibrated on generated squads so that an average squad suits
+   * every style about 0.5.
    */
   styleNorm: {
     equilibrato: { offset: 0, spread: 1 },
-    offensivo: { offset: -2.6, spread: 10.6 },
-    difensivo: { offset: -2.1, spread: 13.8 },
-    possesso: { offset: 2.2, spread: 6.8 },
-    contropiede: { offset: 0.6, spread: 7.5 },
-    pressing: { offset: 1.9, spread: 7 },
+    perimetro: { offset: -0.17, spread: 4 },
+    interno: { offset: -1.77, spread: 4 },
+    difensivo: { offset: -0.89, spread: 3 },
+    transizione: { offset: 2.6, spread: 2 },
+    pressing: { offset: 1.43, spread: 3 },
   } as Record<CoachStyle, { offset: number; spread: number }>,
   /** Bonus of the coach's own style when choosing the style to play (× (1 − adaptability)). */
   ownStyleBonus: 0.55,
-  /** Extra fatigue of the pressing style. */
+  /** Extra fatigue of the pressing and transition styles. */
   pressingFatigue: 1.08,
-  /** Bonus (sum of ratings) of the favourite formations, × (1 − adaptability × 0.8). */
-  formationBonus: [36, 26, 18] as number[],
+  /** Bonus (sum of ratings) of the favourite lineups, × (1 − adaptability × 0.8). */
+  formationBonus: [16, 11, 7] as number[],
   /** Preparazione atletica: recovery per day and injury risk. */
   recoveryPerPoint: 0.05,
   injuryPerPoint: 0.006,
   /** Sviluppo giovani: growth multiplier of players up to youthMaxAge. */
   youthGrowthPerPoint: 0.008,
   youthMaxAge: 23,
-  /** Disciplina: card multiplier. */
+  /** Disciplina: technical / unsportsmanlike fouls multiplier. */
   cardsPerPoint: 0.008,
   /** Salary = salaryAt50 × e^(salaryPerRep × (reputation − 50)) × league wage factor. */
-  salaryAt50: 150_000,
-  salaryPerRep: 0.07,
-  minSalary: 40_000,
+  salaryAt50: 70_000,
+  salaryPerRep: 0.06,
+  minSalary: 25_000,
   /** Clubs below the coach's reputation must pay more (per point of gap). */
   prestigeSalaryPerPoint: 0.02,
   /** A free coach joins clubs down to this many points below his reputation. */
@@ -974,7 +940,7 @@ export const COACH = {
   /** Off-season: chance to sack after a disappointing season (gap ≥ sackGap). */
   summerSackChance: 0.6,
   /** Retirement. */
-  retireFromAge: 64,
+  retireFromAge: 66,
   retireChancePerYear: 0.08,
   /** Caretaker coaches. */
   interimOvr: 48,
@@ -982,47 +948,50 @@ export const COACH = {
   /** Reputation change per season: × (expected − actual position) / size, plus trophies. */
   repPerTableShare: 12,
   repPerTrophy: 4,
-  /** Common formations and how often coaches prefer them. */
+  /** Common starting fives and how often coaches prefer them. */
   formationTaste: [
-    ['4-3-3', 12], ['4-2-3-1', 12], ['3-5-2', 8], ['4-4-2', 9], ['3-4-2-1', 6], ['4-3-1-2', 5], ['3-4-3', 5],
-    ['4-1-4-1', 4], ['5-3-2', 3], ['4-4-1-1', 3], ['3-4-1-2', 3], ['4-2-2-2', 2], ['5-4-1', 2], ['4-3-2-1', 2],
+    ['classico', 14], ['treguardie', 6], ['smallball', 4], ['jumbo', 4], ['doppioplay', 3], ['duecentri', 2],
   ] as [FormationId, number][],
-  styleTaste: { equilibrato: 3, offensivo: 2, difensivo: 2, possesso: 2, contropiede: 2, pressing: 2 } as Record<CoachStyle, number>,
+  styleTaste: { equilibrato: 3, perimetro: 2, interno: 2, difensivo: 2, transizione: 2, pressing: 2 } as Record<CoachStyle, number>,
 };
 
 // ---------------------------------------------------------------------------
 // National cups
 // ---------------------------------------------------------------------------
 
+/**
+ * National cups on the real basketball model: a "Final Eight" (or Final Four)
+ * played in a few days at a neutral venue in mid-season, between the best
+ * clubs of the top division at the end of the first half of the regular
+ * season. Quarter-finals 1-8, 4-5, 2-7, 3-6.
+ */
 export const CUP = {
   /** Italian names of each country's cup. */
   names: {
     it: 'Coppa Italia',
-    en: 'Coppa d’Inghilterra',
-    fr: 'Coppa di Francia',
-    de: 'Coppa di Germania',
     es: 'Coppa del Re',
-    pt: 'Coppa di Portogallo',
-    nl: 'Coppa d’Olanda',
     tr: 'Coppa di Turchia',
     gr: 'Coppa di Grecia',
-    hr: 'Coppa di Croazia',
+    fr: 'Coppa di Francia',
+    de: 'Coppa di Germania',
+    lt: 'Coppa di Lituania',
   } as Record<string, string>,
-  /** Maximum number of clubs entering (the best by division and reputation). */
-  maxEntrants: { it: 44, en: 64 } as Record<string, number>,
-  defaultMaxEntrants: 64,
-  /** Countries with two-legged semi-finals. */
-  twoLeggedSemis: ['it', 'es', 'pt', 'gr', 'hr'],
-  /** Countries where the lower-division club hosts single matches (elsewhere the better seed). */
-  lowerHosts: ['en', 'de', 'es', 'fr', 'nl', 'tr'],
-  /** Days of the rounds counted from the final (final, semis, quarters, …): free midweek slots. */
-  days: [[44.5], [40.5], [32.5], [24.5], [17.5], [10.5], [4.5], [1.5]] as number[][],
-  semiTwoLegs: [36.5, 40.5],
+  /** Clubs entering (8 = Final Eight, 4 = Final Four). */
+  maxEntrants: { de: 4, lt: 4 } as Record<string, number>,
+  defaultMaxEntrants: 8,
+  /** Unused in basketball (kept for the shared bracket helpers). */
+  twoLeggedSemis: [] as string[],
+  lowerHosts: [] as string[],
+  /** Days of the rounds counted from the final (final, semis, quarters): the cup weekend. */
+  days: [[21.4], [21.3], [21.2]] as number[][],
+  semiTwoLegs: [21.3, 21.3],
+  /** The draw is made when this global day has been played (end of the first half of the season). */
+  drawAfterDay: 20,
   /** Prize money (× economy of the country's top league) for reaching each round from the end, and for the winner. */
-  prizes: [3_000_000, 1_500_000, 800_000, 400_000, 200_000, 100_000, 60_000, 40_000] as number[],
-  winnerPrize: 5_000_000,
+  prizes: [150_000, 80_000, 40_000] as number[],
+  winnerPrize: 250_000,
   /** Gate receipts: share of a league gate. */
   gateFactor: 0.6,
-  /** Final at a neutral venue: each finalist's share of the gate (× econ). */
-  finalGate: 1_500_000,
+  /** Neutral venue: each club's share of the gate of every game (× econ). */
+  finalGate: 120_000,
 };

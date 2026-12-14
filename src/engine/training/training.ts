@@ -40,7 +40,7 @@ export function familiarity(team: Team, formation: FormationId): number {
 export function unitBoost(team: Team, formation: FormationId): UnitBoost {
   const focus = TEAM_TRAINING.focus[teamTraining(team).focus] ?? TEAM_TRAINING.focus.bilanciato;
   const fam = 1 - (TEAM_TRAINING.familiarityPenalty * (100 - familiarity(team, formation))) / 100;
-  return { attack: focus.attack * fam, midfield: focus.midfield * fam, defense: focus.defense * fam };
+  return { attack: focus.attack * fam, defense: focus.defense * fam, rebound: focus.rebound * fam };
 }
 
 /** After a match: the formation used becomes more familiar, the others fade a little. */

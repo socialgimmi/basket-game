@@ -59,14 +59,13 @@ export function weakestSlot(state: GameState, teamId: number): { pos: Position; 
   const slots = FORMATIONS[team.tactics.formation];
   let best: { pos: Position; rating: number } | null = null;
   slots.forEach((s, i) => {
-    if (s.pos === 'GK') return;
     const id = team.tactics.lineup[i];
     const p = id === null || id === undefined ? undefined : state.players[id];
     const rating = p && p.teamId === teamId ? positionRating(p, s.pos) : 0;
     if (!best || rating < best.rating) best = { pos: s.pos, rating };
   });
   const b = best as { pos: Position; rating: number } | null;
-  return { pos: b?.pos ?? 'CM', target: Math.round((b?.rating ?? 0) + TRANSFERS.cpuUpgradeMargin) };
+  return { pos: b?.pos ?? 'SF', target: Math.round((b?.rating ?? 0) + TRANSFERS.cpuUpgradeMargin) };
 }
 
 /** Puts CPU surplus players on the transfer list (and takes back key players). */

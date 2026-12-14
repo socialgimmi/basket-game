@@ -1,7 +1,7 @@
 /**
  * Nationalities: real countries. Player names are generated: common first
  * names of each language area plus surnames built from syllables, so full
- * names are invented and do not belong to real footballers.
+ * names are invented and do not belong to real players.
  */
 
 import type { Rng } from '../rng';
@@ -137,6 +137,24 @@ const STYLES: readonly NameStyle[] = [
     surnameEnds: ['maz', 'dag', 'kaya', 'soy', 'turk', 'oglu', 'can', 'han', 'er', 'ci'],
   },
   {
+    id: 'baltic',
+    firstNames: [
+      'Jonas', 'Mantas', 'Tomas', 'Lukas', 'Arnas', 'Rokas', 'Marius', 'Paulius', 'Domantas', 'Ignas', 'Edgaras', 'Deividas',
+      'Gytis', 'Martynas', 'Karolis', 'Kristaps', 'Rolands', 'Dairis', 'Artūrs', 'Rihards', 'Andris', 'Mārtiņš',
+    ],
+    surnameStarts: ['Sab', 'Kaz', 'Vai', 'Jok', 'Mot', 'Grig', 'Jas', 'Lek', 'Brazd', 'Ulan', 'Kurt', 'Stel', 'Bert', 'Zag'],
+    surnameEnds: ['auskas', 'ėnas', 'aitis', 'ius', 'onis', 'evičius', 'iūnas', 'ovs', 'ins', 'ulis', 'kus', 'ens'],
+  },
+  {
+    id: 'balkan',
+    firstNames: [
+      'Nikola', 'Stefan', 'Vasilije', 'Aleksa', 'Ognjen', 'Nemanja', 'Bogdan', 'Vladimir', 'Dejan', 'Miloš', 'Luka', 'Marko',
+      'Dario', 'Ante', 'Mario', 'Žiga', 'Jaka', 'Klemen', 'Edin', 'Amar', 'Džanan', 'Nikolče', 'Vojislav', 'Uroš',
+    ],
+    surnameStarts: ['Bog', 'Mic', 'Jov', 'Pet', 'Mark', 'Bjel', 'Rad', 'Vuj', 'Dobr', 'Pop', 'Kal', 'Gord', 'Hrv', 'Dra', 'Sim'],
+    surnameEnds: ['ić', 'ović', 'ević', 'anović', 'ac', 'ar', 'ič', 'ovski', 'eski', 'ašević'],
+  },
+  {
     id: 'english',
     firstNames: ['Jack', 'Harry', 'Callum', 'Mason', 'Jordan', 'Ryan', 'Connor', 'Liam', 'Kyle', 'Jamie', 'Declan', 'Ben', 'Joe', 'Tom', 'Luke', 'Sean', 'Aidan', 'Cian'],
     surnameStarts: ['Ash', 'Brad', 'Carr', 'Dun', 'Glen', 'Har', 'Kil', 'Mor', 'Pen', 'Tre', 'Whit', 'Fair'],
@@ -150,48 +168,40 @@ const v = (...stripes: string[]): FlagSpec => ({ dir: 'v', stripes });
 const h = (...stripes: string[]): FlagSpec => ({ dir: 'h', stripes });
 
 export const REGIONS: readonly Region[] = [
-  { id: 'it', name: 'Italia', code: 'ITA', style: 'italian', weight: 0, flag: v('#009246', '#ffffff', '#ce2b37') },
+  { id: 'it', name: 'Italia', code: 'ITA', style: 'italian', weight: 2, flag: v('#009246', '#ffffff', '#ce2b37') },
+  { id: 'es', name: 'Spagna', code: 'ESP', style: 'spanish', weight: 3, flag: { ...h('#aa151b', '#f1bf00', '#aa151b'), ratios: [1, 2, 1] } },
   { id: 'fr', name: 'Francia', code: 'FRA', style: 'french', weight: 6, flag: v('#0055a4', '#ffffff', '#ef4135') },
-  { id: 'es', name: 'Spagna', code: 'ESP', style: 'spanish', weight: 4, flag: { ...h('#aa151b', '#f1bf00', '#aa151b'), ratios: [1, 2, 1] } },
-  { id: 'pt', name: 'Portogallo', code: 'POR', style: 'portuguese', weight: 3, flag: { ...v('#046a38', '#da291c'), ratios: [2, 3], symbol: 'circle', symbolColor: '#ffe900' } },
-  { id: 'br', name: 'Brasile', code: 'BRA', style: 'portuguese', weight: 6, flag: { ...h('#009c3b'), symbol: 'diamond', symbolColor: '#ffdf00', symbolColor2: '#002776' } },
-  { id: 'ar', name: 'Argentina', code: 'ARG', style: 'spanish', weight: 6, flag: { ...h('#74acdf', '#ffffff', '#74acdf'), symbol: 'sun', symbolColor: '#f6b40e' } },
-  { id: 'uy', name: 'Uruguay', code: 'URU', style: 'spanish', weight: 3, flag: { ...h('#ffffff', '#0038a8', '#ffffff', '#0038a8', '#ffffff'), symbol: 'sun', symbolColor: '#fcd116' } },
-  { id: 'co', name: 'Colombia', code: 'COL', style: 'spanish', weight: 3, flag: { ...h('#fcd116', '#003893', '#ce1126'), ratios: [2, 1, 1] } },
   { id: 'de', name: 'Germania', code: 'GER', style: 'german', weight: 3, flag: h('#000000', '#dd0000', '#ffce00') },
-  { id: 'at', name: 'Austria', code: 'AUT', style: 'german', weight: 2, flag: h('#ed2939', '#ffffff', '#ed2939') },
-  { id: 'ch', name: 'Svizzera', code: 'SUI', style: 'german', weight: 3, flag: { ...h('#d52b1e'), symbol: 'cross', symbolColor: '#ffffff' } },
-  { id: 'nl', name: 'Paesi Bassi', code: 'NED', style: 'dutch', weight: 4, flag: h('#ae1c28', '#ffffff', '#21468b') },
-  { id: 'be', name: 'Belgio', code: 'BEL', style: 'french', weight: 3, flag: v('#000000', '#fdda24', '#ef3340') },
-  { id: 'hr', name: 'Croazia', code: 'CRO', style: 'slavic', weight: 4, flag: { ...h('#ff0000', '#ffffff', '#171796'), symbol: 'checker', symbolColor: '#ff0000' } },
-  { id: 'rs', name: 'Serbia', code: 'SRB', style: 'slavic', weight: 4, flag: h('#c6363c', '#0c4076', '#ffffff') },
-  { id: 'pl', name: 'Polonia', code: 'POL', style: 'slavic', weight: 4, flag: h('#ffffff', '#dc143c') },
-  { id: 'se', name: 'Svezia', code: 'SWE', style: 'nordic', weight: 2, flag: { ...h('#006aa7'), symbol: 'nordic', symbolColor: '#fecc00' } },
-  { id: 'dk', name: 'Danimarca', code: 'DEN', style: 'nordic', weight: 4, flag: { ...h('#c8102e'), symbol: 'nordic', symbolColor: '#ffffff' } },
-  { id: 'no', name: 'Norvegia', code: 'NOR', style: 'nordic', weight: 2, flag: { ...h('#ba0c2f'), symbol: 'nordic', symbolColor: '#ffffff', symbolColor2: '#00205b' } },
-  { id: 'ng', name: 'Nigeria', code: 'NGA', style: 'westafrican', weight: 4, flag: v('#008751', '#ffffff', '#008751') },
-  { id: 'sn', name: 'Senegal', code: 'SEN', style: 'westafrican', weight: 4, flag: { ...v('#00853f', '#fdef42', '#e31b23'), symbol: 'star', symbolColor: '#00853f' } },
-  { id: 'gh', name: 'Ghana', code: 'GHA', style: 'westafrican', weight: 3, flag: { ...h('#ce1126', '#fcd116', '#006b3f'), symbol: 'star', symbolColor: '#000000' } },
-  { id: 'ci', name: "Costa d'Avorio", code: 'CIV', style: 'westafrican', weight: 3, flag: v('#f77f00', '#ffffff', '#009e60') },
-  { id: 'ma', name: 'Marocco', code: 'MAR', style: 'arabic', weight: 3, flag: { ...h('#c1272d'), symbol: 'star', symbolColor: '#006233' } },
-  { id: 'en', name: 'Inghilterra', code: 'ENG', style: 'english', weight: 2, flag: { ...h('#ffffff'), symbol: 'stgeorge', symbolColor: '#ce1124' } },
-  { id: 'ie', name: 'Irlanda', code: 'IRL', style: 'english', weight: 1, flag: v('#169b62', '#ffffff', '#ff883e') },
   { id: 'gr', name: 'Grecia', code: 'GRE', style: 'greek', weight: 2, flag: { ...h('#0d5eaf', '#ffffff', '#0d5eaf', '#ffffff', '#0d5eaf', '#ffffff', '#0d5eaf', '#ffffff', '#0d5eaf'), symbol: 'canton', symbolColor: '#ffffff' } },
   { id: 'tr', name: 'Turchia', code: 'TUR', style: 'turkish', weight: 2, flag: { ...h('#e30a17'), symbol: 'crescent', symbolColor: '#ffffff' } },
+  { id: 'rs', name: 'Serbia', code: 'SRB', style: 'balkan', weight: 7, flag: h('#c6363c', '#0c4076', '#ffffff') },
+  { id: 'hr', name: 'Croazia', code: 'CRO', style: 'balkan', weight: 4, flag: { ...h('#ff0000', '#ffffff', '#171796'), symbol: 'checker', symbolColor: '#ff0000' } },
+  { id: 'si', name: 'Slovenia', code: 'SLO', style: 'balkan', weight: 3, flag: h('#ffffff', '#0000ff', '#ff0000') },
+  { id: 'me', name: 'Montenegro', code: 'MNE', style: 'balkan', weight: 3, flag: { ...h('#c40308'), symbol: 'circle', symbolColor: '#d3ae3b' } },
+  { id: 'ba', name: 'Bosnia ed Erzegovina', code: 'BIH', style: 'balkan', weight: 3, flag: { ...h('#002395'), symbol: 'diamond', symbolColor: '#fecb00', symbolColor2: '#002395' } },
+  { id: 'mk', name: 'Macedonia del Nord', code: 'MKD', style: 'balkan', weight: 1, flag: { ...h('#d20000'), symbol: 'sun', symbolColor: '#ffe600' } },
+  { id: 'lt', name: 'Lituania', code: 'LTU', style: 'baltic', weight: 5, flag: h('#fdb913', '#006a44', '#c1272d') },
+  { id: 'lv', name: 'Lettonia', code: 'LAT', style: 'baltic', weight: 3, flag: { ...h('#9e3039', '#ffffff', '#9e3039'), ratios: [2, 1, 2] } },
+  { id: 'pl', name: 'Polonia', code: 'POL', style: 'slavic', weight: 2, flag: h('#ffffff', '#dc143c') },
+  { id: 'cz', name: 'Repubblica Ceca', code: 'CZE', style: 'slavic', weight: 2, flag: { ...h('#ffffff', '#d7141a'), symbol: 'canton', symbolColor: '#11457e' } },
+  { id: 'ge', name: 'Georgia', code: 'GEO', style: 'slavic', weight: 2, flag: { ...h('#ffffff'), symbol: 'stgeorge', symbolColor: '#ff0000' } },
+  { id: 'fi', name: 'Finlandia', code: 'FIN', style: 'nordic', weight: 2, flag: { ...h('#ffffff'), symbol: 'nordic', symbolColor: '#002f6c' } },
+  { id: 'be', name: 'Belgio', code: 'BEL', style: 'french', weight: 2, flag: v('#000000', '#fdda24', '#ef3340') },
+  { id: 'nl', name: 'Paesi Bassi', code: 'NED', style: 'dutch', weight: 1, flag: h('#ae1c28', '#ffffff', '#21468b') },
+  { id: 'gb', name: 'Gran Bretagna', code: 'GBR', style: 'english', weight: 2, flag: { ...h('#012169'), symbol: 'cross', symbolColor: '#c8102e' } },
+  { id: 'pt', name: 'Portogallo', code: 'POR', style: 'portuguese', weight: 1, flag: { ...v('#046a38', '#da291c'), ratios: [2, 3], symbol: 'circle', symbolColor: '#ffe900' } },
+  { id: 'ca', name: 'Canada', code: 'CAN', style: 'english', weight: 5, flag: { ...v('#d52b1e', '#ffffff', '#d52b1e'), ratios: [1, 2, 1] } },
+  { id: 'au', name: 'Australia', code: 'AUS', style: 'english', weight: 4, flag: { ...h('#012169'), symbol: 'canton', symbolColor: '#c8102e' } },
+  { id: 'ar', name: 'Argentina', code: 'ARG', style: 'spanish', weight: 3, flag: { ...h('#74acdf', '#ffffff', '#74acdf'), symbol: 'sun', symbolColor: '#f6b40e' } },
+  { id: 'br', name: 'Brasile', code: 'BRA', style: 'portuguese', weight: 3, flag: { ...h('#009c3b'), symbol: 'diamond', symbolColor: '#ffdf00', symbolColor2: '#002776' } },
+  { id: 'do', name: 'Rep. Dominicana', code: 'DOM', style: 'spanish', weight: 2, flag: { ...h('#002d62', '#ce1126'), symbol: 'cross', symbolColor: '#ffffff' } },
+  { id: 'ng', name: 'Nigeria', code: 'NGA', style: 'westafrican', weight: 4, flag: v('#008751', '#ffffff', '#008751') },
+  { id: 'sn', name: 'Senegal', code: 'SEN', style: 'westafrican', weight: 4, flag: { ...v('#00853f', '#fdef42', '#e31b23'), symbol: 'star', symbolColor: '#00853f' } },
+  { id: 'ml', name: 'Mali', code: 'MLI', style: 'westafrican', weight: 2, flag: v('#14b53a', '#fcd116', '#ce1126') },
+  { id: 'cm', name: 'Camerun', code: 'CMR', style: 'westafrican', weight: 2, flag: { ...v('#007a5e', '#ce1126', '#fcd116'), symbol: 'star', symbolColor: '#fcd116' } },
 ];
 
 export const REGION_BY_ID: Record<string, Region> = Object.fromEntries(REGIONS.map((r) => [r.id, r]));
-
-/** Old fictional nationalities (saves of version 1-2) mapped to real countries. */
-export const LEGACY_REGION_MAP: Record<string, string> = {
-  valmora: 'it',
-  nordhavia: 'se',
-  castaria: 'es',
-  brannoch: 'ie',
-  zoravia: 'hr',
-  ombassa: 'ng',
-  lusquera: 'br',
-};
 
 export function generateName(rng: Rng, region: Region): { firstName: string; lastName: string } {
   const style = NAME_STYLES[region.style];
@@ -200,9 +210,20 @@ export function generateName(rng: Rng, region: Region): { firstName: string; las
   return { firstName, lastName };
 }
 
-/** Picks the birth country of a new player. */
-export function pickRegion(rng: Rng, homeRegionId: string, homeShare: number): Region {
-  if (rng.chance(homeShare)) return REGION_BY_ID[homeRegionId];
-  const foreign = REGIONS.filter((r) => r.id !== homeRegionId);
+/**
+ * Picks the birth country of a new player: the home country with probability
+ * `homeShare` (for multinational leagues one of the `homeMix` countries),
+ * otherwise a foreign country by weight.
+ */
+export function pickRegion(rng: Rng, homeRegionId: string, homeShare: number, homeMix?: Record<string, number>): Region {
+  if (rng.chance(homeShare)) {
+    if (homeMix) {
+      const ids = Object.keys(homeMix).filter((id) => REGION_BY_ID[id]);
+      if (ids.length) return REGION_BY_ID[rng.weighted(ids, (id) => homeMix[id])];
+    }
+    return REGION_BY_ID[homeRegionId] ?? REGIONS[0];
+  }
+  const home = new Set([homeRegionId, ...Object.keys(homeMix ?? {})]);
+  const foreign = REGIONS.filter((r) => !home.has(r.id));
   return rng.weighted(foreign, (r) => r.weight);
 }

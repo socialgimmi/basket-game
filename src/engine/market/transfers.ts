@@ -159,8 +159,8 @@ export function canLetGo(state: GameState, p: Player): Check {
   // selling when the squad is already unusually short.
   const floor = user ? minRoster(state, p.teamId) : TRANSFERS.cpuSaleFloor;
   if (squad.length <= floor) return { ok: false, reason: `La rosa scenderebbe sotto i ${floor} giocatori.` };
-  if (user && p.role === 'POR' && squad.filter((x) => x.role === 'POR').length <= TRANSFERS.minGoalkeepers) {
-    return { ok: false, reason: `Servono almeno ${TRANSFERS.minGoalkeepers} portieri.` };
+  if (user && p.role === 'C' && squad.filter((x) => x.role === 'C').length <= TRANSFERS.minGoalkeepers) {
+    return { ok: false, reason: `Servono almeno ${TRANSFERS.minGoalkeepers} centri.` };
   }
   return { ok: true };
 }

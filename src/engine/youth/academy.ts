@@ -22,7 +22,7 @@ import { makeYouthPlayer } from './intake';
 
 /** Default focus for a role. */
 export function defaultFocus(p: Player): TrainingFocus {
-  return p.role === 'POR' ? 'portiere' : 'bilanciato';
+  return p.role === 'C' ? 'lunghi' : p.position === 'PG' ? 'regia' : 'bilanciato';
 }
 
 function focusFactor(focus: TrainingFocus, k: AttributeKey): number {

@@ -2,47 +2,36 @@ import { ALT_POSITION_CHANCE, ALT_POSITION_FIT, GENERATION, POSITION_FIT, POSITI
 import type { Rng } from './rng';
 import { POSITIONS, type Player, type Position, type Role } from './types';
 
-/** Short Italian label of each position (as in Italian football games). */
+/** Short Italian label of each position (as in Italian basketball). */
 export const POSITION_LABEL: Record<Position, string> = {
-  GK: 'POR',
-  LB: 'TS',
-  CB: 'DC',
-  RB: 'TD',
-  DM: 'CDC',
-  CM: 'CC',
-  AM: 'COC',
-  LW: 'AS',
-  RW: 'AD',
-  ST: 'ATT',
+  PG: 'PM',
+  SG: 'G',
+  SF: 'AP',
+  PF: 'AG',
+  C: 'C',
 };
 
 /** Full Italian name of each position. */
 export const POSITION_NAME: Record<Position, string> = {
-  GK: 'Portiere',
-  LB: 'Terzino sinistro',
-  CB: 'Difensore centrale',
-  RB: 'Terzino destro',
-  DM: 'Centrocampista difensivo',
-  CM: 'Centrocampista centrale',
-  AM: 'Centrocampista offensivo',
-  LW: 'Ala sinistra',
-  RW: 'Ala destra',
-  ST: 'Centravanti',
+  PG: 'Playmaker',
+  SG: 'Guardia',
+  SF: 'Ala piccola',
+  PF: 'Ala grande',
+  C: 'Centro',
 };
 
-/** Macro role of each position (used for squad depth, units and filters). */
+/** Macro role of each position (used for squad depth and filters). */
 export const POSITION_ROLE: Record<Position, Role> = {
-  GK: 'POR',
-  LB: 'DIF',
-  CB: 'DIF',
-  RB: 'DIF',
-  DM: 'CEN',
-  CM: 'CEN',
-  AM: 'CEN',
-  LW: 'ATT',
-  RW: 'ATT',
-  ST: 'ATT',
+  PG: 'G',
+  SG: 'G',
+  SF: 'F',
+  PF: 'F',
+  C: 'C',
 };
+
+/** Italian names of the roles. */
+export const ROLE_NAME: Record<Role, string> = { G: 'Esterni', F: 'Ali', C: 'Centri' };
+export const ROLE_LABEL: Record<Role, string> = { G: 'EST', F: 'ALI', C: 'CEN' };
 
 export function positionsOfRole(role: Role): Position[] {
   return POSITIONS.filter((p) => POSITION_ROLE[p] === role);
@@ -66,7 +55,8 @@ export function randomPosition(rng: Rng, role: Role): Position {
 
 /**
  * The position of a role a squad is shortest of: target = role template ×
- * position share. Used to keep two full backs, two wingers etc. per club.
+ * position share. Used to keep playmakers and guards, small and power
+ * forwards balanced in every club.
  */
 export function neededPosition(squad: readonly Pick<Player, 'position'>[], role: Role): Position {
   let best = positionsOfRole(role)[0];
@@ -85,13 +75,12 @@ export function neededPosition(squad: readonly Pick<Player, 'position'>[], role:
 
 /**
  * Order in which a generated squad fills a role, so that the starters cover
- * a back four, a balanced midfield and the attack, then depth alternates.
+ * the five positions, then depth alternates.
  */
 export const SQUAD_POSITION_ORDER: Record<Role, Position[]> = {
-  POR: ['GK'],
-  DIF: ['CB', 'LB', 'RB', 'CB', 'CB', 'LB', 'RB', 'CB', 'CB', 'LB'],
-  CEN: ['CM', 'DM', 'AM', 'CM', 'DM', 'CM', 'AM', 'DM', 'CM', 'AM'],
-  ATT: ['ST', 'LW', 'RW', 'ST', 'LW', 'RW', 'ST'],
+  G: ['PG', 'SG', 'SG', 'PG', 'SG', 'PG'],
+  F: ['SF', 'PF', 'SF', 'PF', 'PF', 'SF'],
+  C: ['C'],
 };
 
 export function squadPosition(role: Role, index: number): Position {
@@ -99,10 +88,9 @@ export function squadPosition(role: Role, index: number): Position {
   return order[index % order.length];
 }
 
-/** Closely related positions (fit ≥ 0.86), candidates for a second position. */
+/** Closely related positions (fit ≥ 0.9), candidates for a second position. */
 function relatedPositions(pos: Position): Position[] {
-  if (pos === 'GK') return [];
-  return POSITIONS.filter((q) => q !== pos && q !== 'GK' && POSITION_FIT[pos][q] >= 0.86);
+  return POSITIONS.filter((q) => q !== pos && POSITION_FIT[pos][q] >= 0.9);
 }
 
 /** Up to two learned positions for a new player. */

@@ -1,10 +1,25 @@
 /**
- * League definitions and promotion/relegation rules.
+ * League definitions, playoff formats and promotion/relegation rules of the
+ * European basketball leagues in the game.
  *
- * League names are generic descriptions of the divisions; change them here if
- * needed. Every number that shapes a league (strength, reputation, economy)
- * lives in this file, next to the rules.
+ * League names are generic descriptions of the divisions (no sponsor names).
+ * Every number that shapes a league (strength, reputation, economy) lives in
+ * this file, next to the rules.
  */
+
+export interface PlayoffFormat {
+  /** Clubs qualified from the regular season (seeded by position). */
+  teams: number;
+  /** Best-of-N of each round: quarter-finals, semi-finals, final. */
+  bestOf: number[];
+  /** Play-in for places 7-10 (7v8: winner seed 7; 9v10: loser out; loser 7v8 v winner 9v10 for seed 8). */
+  playIn?: boolean;
+  /** First position of the playoff seeds (2 when the first place is promoted directly). */
+  from?: number;
+  /** What the winner gets: the title or a promotion. */
+  prize: 'titolo' | 'promozione';
+  name: string;
+}
 
 export interface LeagueDef {
   id: string;
@@ -13,50 +28,96 @@ export interface LeagueDef {
   short: string;
   /** Country (region id). */
   country: string;
+  /** Italian adjective for titles ("Campione d'Italia"). */
+  titleOf: string;
   /** 1 = top flight. */
   level: number;
   /** Teams per group. */
   teams: number;
-  /** Number of parallel groups (Serie C has 3). */
+  /** Number of parallel groups. */
   groups: number;
-  /** Times each pair meets (2 = home and away, 4 = Croatian format). */
+  /** Times each pair meets (2 = home and away, 4 = Lithuanian format). */
   cycles: number;
-  /**
-   * Average starting-XI OVR of the weakest and strongest club at creation.
-   * Lower divisions start close to the equilibrium reached after a few
-   * seasons, when reserves of bigger clubs move down (see README).
-   */
+  /** Average starting-five OVR of the weakest and strongest club at creation. */
   strength: [number, number];
   /** Reputation (0-100) of the smallest and biggest club at creation. */
   reputation: [number, number];
   /**
-   * Economic weight of the league (1 = reference Serie A). TV money, tickets,
-   * prizes and costs scale with it; wages and market values follow it too
-   * (with a softer curve, see ECONOMY in config.ts).
+   * Economic weight of the league (1 = Serie A). TV money, tickets, sponsors,
+   * prizes and costs scale with it; wages and values follow it too (with a
+   * softer curve, see ECONOMY in config.ts).
    */
   econ: number;
   /** Share of players from the home country. */
   homeShare: number;
+  /** Multinational leagues: nationalities of the "home" players and their weights. */
+  homeMix?: Record<string, number>;
+  /** Playoffs at the end of the regular season (title or promotion). */
+  playoff?: PlayoffFormat;
 }
 
 export const LEAGUES: readonly LeagueDef[] = [
-  { id: 'it1', name: 'Serie A', short: 'ITA 1', country: 'it', level: 1, teams: 20, groups: 1, cycles: 2, strength: [65, 79], reputation: [62, 92], econ: 1, homeShare: 0.55 },
-  { id: 'it2', name: 'Serie B', short: 'ITA 2', country: 'it', level: 2, teams: 20, groups: 1, cycles: 2, strength: [60, 69], reputation: [44, 62], econ: 0.35, homeShare: 0.7 },
-  { id: 'it3', name: 'Serie C', short: 'ITA 3', country: 'it', level: 3, teams: 20, groups: 3, cycles: 2, strength: [54, 62], reputation: [25, 44], econ: 0.12, homeShare: 0.85 },
-  { id: 'en1', name: 'Premier Division', short: 'ENG 1', country: 'en', level: 1, teams: 20, groups: 1, cycles: 2, strength: [70, 83], reputation: [74, 97], econ: 1.9, homeShare: 0.38 },
-  { id: 'en2', name: 'Championship', short: 'ENG 2', country: 'en', level: 2, teams: 24, groups: 1, cycles: 2, strength: [63, 71], reputation: [52, 74], econ: 0.55, homeShare: 0.55 },
-  { id: 'en3', name: 'League One', short: 'ENG 3', country: 'en', level: 3, teams: 24, groups: 1, cycles: 2, strength: [59, 66], reputation: [36, 55], econ: 0.22, homeShare: 0.7 },
-  { id: 'fr1', name: 'Division 1', short: 'FRA 1', country: 'fr', level: 1, teams: 18, groups: 1, cycles: 2, strength: [63, 79], reputation: [58, 92], econ: 0.8, homeShare: 0.55 },
-  { id: 'fr2', name: 'Division 2', short: 'FRA 2', country: 'fr', level: 2, teams: 18, groups: 1, cycles: 2, strength: [59, 66], reputation: [38, 56], econ: 0.25, homeShare: 0.7 },
-  { id: 'de1', name: 'Bundesliga', short: 'GER 1', country: 'de', level: 1, teams: 18, groups: 1, cycles: 2, strength: [66, 81], reputation: [62, 95], econ: 1.1, homeShare: 0.5 },
-  { id: 'de2', name: '2. Bundesliga', short: 'GER 2', country: 'de', level: 2, teams: 18, groups: 1, cycles: 2, strength: [61, 69], reputation: [46, 62], econ: 0.4, homeShare: 0.65 },
-  { id: 'es1', name: 'Primera División', short: 'ESP 1', country: 'es', level: 1, teams: 20, groups: 1, cycles: 2, strength: [66, 82], reputation: [62, 96], econ: 1.15, homeShare: 0.6 },
-  { id: 'es2', name: 'Segunda División', short: 'ESP 2', country: 'es', level: 2, teams: 22, groups: 1, cycles: 2, strength: [60, 68], reputation: [42, 60], econ: 0.32, homeShare: 0.75 },
-  { id: 'hr1', name: 'Prva Liga', short: 'CRO 1', country: 'hr', level: 1, teams: 10, groups: 1, cycles: 4, strength: [57, 69], reputation: [32, 66], econ: 0.15, homeShare: 0.7 },
-  { id: 'gr1', name: 'Super League', short: 'GRE 1', country: 'gr', level: 1, teams: 14, groups: 1, cycles: 2, strength: [59, 71], reputation: [40, 72], econ: 0.22, homeShare: 0.5 },
-  { id: 'nl1', name: 'Eredivisie', short: 'NED 1', country: 'nl', level: 1, teams: 18, groups: 1, cycles: 2, strength: [61, 75], reputation: [44, 80], econ: 0.4, homeShare: 0.55 },
-  { id: 'pt1', name: 'Primeira Liga', short: 'POR 1', country: 'pt', level: 1, teams: 18, groups: 1, cycles: 2, strength: [59, 76], reputation: [40, 86], econ: 0.35, homeShare: 0.45 },
-  { id: 'tr1', name: 'Süper Lig', short: 'TUR 1', country: 'tr', level: 1, teams: 18, groups: 1, cycles: 2, strength: [61, 75], reputation: [44, 82], econ: 0.45, homeShare: 0.55 },
+  {
+    id: 'it1', name: 'Serie A', short: 'ITA 1', country: 'it', titleOf: "d'Italia", level: 1, teams: 16, groups: 1, cycles: 2,
+    strength: [66, 80], reputation: [50, 88], econ: 1, homeShare: 0.45,
+    playoff: { teams: 8, bestOf: [5, 5, 7], prize: 'titolo', name: 'Playoff scudetto' },
+  },
+  {
+    id: 'it2', name: 'Serie A2', short: 'ITA 2', country: 'it', titleOf: 'di Serie A2', level: 2, teams: 16, groups: 1, cycles: 2,
+    strength: [57, 66], reputation: [26, 50], econ: 0.3, homeShare: 0.75,
+    playoff: { teams: 8, from: 2, bestOf: [5, 5, 5], prize: 'promozione', name: 'Playoff promozione' },
+  },
+  {
+    id: 'es1', name: 'Liga ACB', short: 'ESP 1', country: 'es', titleOf: 'di Spagna', level: 1, teams: 18, groups: 1, cycles: 2,
+    strength: [67, 84], reputation: [52, 97], econ: 1.25, homeShare: 0.4,
+    playoff: { teams: 8, bestOf: [3, 5, 5], prize: 'titolo', name: 'Playoff ACB' },
+  },
+  {
+    id: 'es2', name: 'Primera FEB', short: 'ESP 2', country: 'es', titleOf: 'della Primera FEB', level: 2, teams: 18, groups: 1, cycles: 2,
+    strength: [57, 66], reputation: [26, 48], econ: 0.3, homeShare: 0.65,
+    playoff: { teams: 8, from: 2, bestOf: [3, 3, 3], prize: 'promozione', name: 'Playoff de ascenso' },
+  },
+  {
+    id: 'fr1', name: 'Élite', short: 'FRA 1', country: 'fr', titleOf: 'di Francia', level: 1, teams: 16, groups: 1, cycles: 2,
+    strength: [64, 80], reputation: [44, 86], econ: 0.8, homeShare: 0.5,
+    playoff: { teams: 8, bestOf: [3, 5, 5], prize: 'titolo', name: 'Playoff Élite' },
+  },
+  {
+    id: 'fr2', name: 'Élite 2', short: 'FRA 2', country: 'fr', titleOf: "dell'Élite 2", level: 2, teams: 18, groups: 1, cycles: 2,
+    strength: [56, 64], reputation: [24, 44], econ: 0.22, homeShare: 0.65,
+    playoff: { teams: 8, from: 2, bestOf: [3, 3, 3], prize: 'promozione', name: 'Playoff Élite 2' },
+  },
+  {
+    id: 'de1', name: 'Bundesliga', short: 'GER 1', country: 'de', titleOf: 'di Germania', level: 1, teams: 18, groups: 1, cycles: 2,
+    strength: [63, 80], reputation: [42, 86], econ: 0.9, homeShare: 0.4,
+    playoff: { teams: 8, playIn: true, bestOf: [5, 5, 5], prize: 'titolo', name: 'Playoff Bundesliga' },
+  },
+  {
+    id: 'de2', name: 'ProA', short: 'GER 2', country: 'de', titleOf: 'della ProA', level: 2, teams: 18, groups: 1, cycles: 2,
+    strength: [56, 64], reputation: [24, 44], econ: 0.22, homeShare: 0.55,
+    playoff: { teams: 8, from: 2, bestOf: [3, 3, 3], prize: 'promozione', name: 'Playoff ProA' },
+  },
+  {
+    id: 'tr1', name: 'Super Lig', short: 'TUR 1', country: 'tr', titleOf: 'di Turchia', level: 1, teams: 16, groups: 1, cycles: 2,
+    strength: [63, 83], reputation: [44, 94], econ: 1.05, homeShare: 0.4,
+    playoff: { teams: 8, bestOf: [3, 5, 7], prize: 'titolo', name: 'Playoff Super Lig' },
+  },
+  {
+    id: 'gr1', name: 'Basket League', short: 'GRE 1', country: 'gr', titleOf: 'di Grecia', level: 1, teams: 12, groups: 1, cycles: 2,
+    strength: [60, 83], reputation: [38, 94], econ: 0.75, homeShare: 0.5,
+    playoff: { teams: 8, bestOf: [3, 5, 5], prize: 'titolo', name: 'Playoff Basket League' },
+  },
+  {
+    id: 'lt1', name: 'LKL', short: 'LTU 1', country: 'lt', titleOf: 'di Lituania', level: 1, teams: 10, groups: 1, cycles: 4,
+    strength: [59, 80], reputation: [36, 86], econ: 0.45, homeShare: 0.6,
+    playoff: { teams: 8, bestOf: [3, 5, 5], prize: 'titolo', name: 'Playoff LKL' },
+  },
+  {
+    id: 'rs1', name: 'Lega Adriatica', short: 'ADR 1', country: 'rs', titleOf: 'della Lega Adriatica', level: 1, teams: 16, groups: 1, cycles: 2,
+    strength: [61, 82], reputation: [40, 90], econ: 0.6, homeShare: 0.7,
+    homeMix: { rs: 0.4, hr: 0.15, si: 0.12, me: 0.13, ba: 0.12, mk: 0.08 },
+    playoff: { teams: 8, bestOf: [3, 3, 5], prize: 'titolo', name: 'Playoff Lega Adriatica' },
+  },
 ];
 
 export const LEAGUE_BY_ID: Record<string, LeagueDef> = Object.fromEntries(LEAGUES.map((l) => [l.id, l]));
@@ -69,7 +130,7 @@ export function competitionIdOf(leagueId: string, group?: string | null): string
   return group ? `${leagueId}-${group}` : leagueId;
 }
 
-/** League id of a competition id. */
+/** League id of a competition id (also for playoff competitions, "it1-po"). */
 export function leagueOfCompetition(competitionId: string): string {
   return competitionId.split('-')[0];
 }
@@ -79,8 +140,15 @@ export function leagueRounds(l: LeagueDef): number {
   return (l.teams - 1) * l.cycles;
 }
 
-/** The longest season defines the number of global matchdays. */
-export const SEASON_DAYS = Math.max(...LEAGUES.map(leagueRounds));
+/**
+ * Global matchdays of the regular season, shared by every league: rounds are
+ * spread over them (a league with fewer rounds has some free days). The
+ * European competitions play on the midweek days in between (x.5).
+ */
+export const SEASON_DAYS = 40;
+
+/** First global day of the domestic playoffs (after the European Final Four). */
+export const PLAYOFF_START_DAY = 44;
 
 /** Global matchday of a league round: rounds are spread evenly over the season. */
 export function dayOfRound(l: LeagueDef, round: number): number {
@@ -93,108 +161,46 @@ export function dayOfRound(l: LeagueDef, round: number): number {
 // Promotion and relegation
 // ---------------------------------------------------------------------------
 
-export interface PlayoffSpec {
-  /** Final positions that qualify (in each group for grouped leagues). */
-  positions: number[];
-  /** Extra qualifiers: best teams in this position across groups (Serie C). */
-  bestOfPosition?: { position: number; count: number };
-  /** Legs of each round before the final, and of the final. */
-  legs: 1 | 2;
-  finalLegs: 1 | 2;
-  /** Level aggregate: the better-placed team goes through ('seed') or penalties. */
-  tieBreak: 'seed' | 'penalties';
-  /** Final on neutral ground (single-leg finals). */
-  neutralFinal?: boolean;
-  name: string;
-}
-
 export interface MovementRule {
   upper: string;
   lower: string;
   /** Bottom N of the upper league go down directly. */
   relegateDirect: number;
-  /** Top N of the lower league (of each group) go up directly. */
+  /** Top N of the lower league go up directly. */
   promoteDirect: number;
-  /** Lower-league playoff: its winner goes up (or plays the barrage). */
-  lowerPlayoff?: PlayoffSpec;
-  /** Upper-league playout between two positions: the loser goes down. */
-  upperPlayout?: { positions: [number, number]; legs: 2; tieBreak: 'seed' | 'penalties'; name: string };
-  /** Barrage between an upper-league position and the lower playoff winner (or a lower position). */
-  barrage?: { upperPosition: number; lowerPosition?: number; legs: 2; name: string };
+  /** The winner of the lower league's playoffs goes up too. */
+  playoffPromotes: boolean;
 }
 
 /**
- * Real-world formats (simplified where the real one needs leagues that are
- * not simulated). The lowest simulated division of each country has no
- * relegation: the leagues below it are not part of the game.
+ * Real-world formats (simplified). The lowest simulated division of each
+ * country has no relegation: the leagues below it are not part of the game;
+ * leagues without a second division in the game (Turkey, Greece, Lithuania,
+ * Lega Adriatica) are closed.
  */
 export const MOVEMENTS: readonly MovementRule[] = [
-  {
-    upper: 'it1',
-    lower: 'it2',
-    relegateDirect: 3,
-    promoteDirect: 2,
-    lowerPlayoff: { positions: [3, 4, 5, 6, 7, 8], legs: 2, finalLegs: 2, tieBreak: 'seed', name: 'Playoff Serie B' },
-  },
-  {
-    upper: 'it2',
-    lower: 'it3',
-    relegateDirect: 3,
-    promoteDirect: 1,
-    upperPlayout: { positions: [16, 17], legs: 2, tieBreak: 'seed', name: 'Playout Serie B' },
-    lowerPlayoff: { positions: [2, 3], bestOfPosition: { position: 4, count: 2 }, legs: 2, finalLegs: 2, tieBreak: 'seed', name: 'Playoff Serie C' },
-  },
-  {
-    upper: 'en1',
-    lower: 'en2',
-    relegateDirect: 3,
-    promoteDirect: 2,
-    lowerPlayoff: { positions: [3, 4, 5, 6], legs: 2, finalLegs: 1, tieBreak: 'penalties', neutralFinal: true, name: 'Play-off Championship' },
-  },
-  {
-    upper: 'en2',
-    lower: 'en3',
-    relegateDirect: 3,
-    promoteDirect: 2,
-    lowerPlayoff: { positions: [3, 4, 5, 6], legs: 2, finalLegs: 1, tieBreak: 'penalties', neutralFinal: true, name: 'Play-off League One' },
-  },
-  {
-    upper: 'fr1',
-    lower: 'fr2',
-    relegateDirect: 2,
-    promoteDirect: 2,
-    lowerPlayoff: { positions: [3, 4, 5], legs: 1, finalLegs: 1, tieBreak: 'penalties', name: 'Play-off Division 2' },
-    barrage: { upperPosition: 16, legs: 2, name: 'Barrage' },
-  },
-  {
-    upper: 'de1',
-    lower: 'de2',
-    relegateDirect: 2,
-    promoteDirect: 2,
-    barrage: { upperPosition: 16, lowerPosition: 3, legs: 2, name: 'Relegationsspiel' },
-  },
-  {
-    upper: 'es1',
-    lower: 'es2',
-    relegateDirect: 3,
-    promoteDirect: 2,
-    lowerPlayoff: { positions: [3, 4, 5, 6], legs: 2, finalLegs: 2, tieBreak: 'seed', name: 'Play-off de ascenso' },
-  },
+  { upper: 'it1', lower: 'it2', relegateDirect: 2, promoteDirect: 1, playoffPromotes: true },
+  { upper: 'es1', lower: 'es2', relegateDirect: 2, promoteDirect: 1, playoffPromotes: true },
+  { upper: 'fr1', lower: 'fr2', relegateDirect: 2, promoteDirect: 1, playoffPromotes: true },
+  { upper: 'de1', lower: 'de2', relegateDirect: 2, promoteDirect: 1, playoffPromotes: true },
 ];
 
-export type Zone = 'promotion' | 'playoff' | 'playout' | 'relegation' | null;
+export type Zone = 'promotion' | 'playoff' | 'playin' | 'playout' | 'relegation' | null;
 
 /** Table zone of each position (1-based) of a league, for colouring tables. */
 export function zonesOf(leagueId: string): (pos: number, size: number) => Zone {
   const down = MOVEMENTS.find((m) => m.upper === leagueId);
   const up = MOVEMENTS.find((m) => m.lower === leagueId);
+  const po = LEAGUE_BY_ID[leagueId]?.playoff;
   return (pos, size) => {
     if (up && pos <= up.promoteDirect) return 'promotion';
-    if (up?.lowerPlayoff && (up.lowerPlayoff.positions.includes(pos) || up.lowerPlayoff.bestOfPosition?.position === pos)) return 'playoff';
-    if (up?.barrage?.lowerPosition === pos) return 'playoff';
+    if (po) {
+      const from = po.from ?? 1;
+      const direct = from + po.teams - 1 - (po.playIn ? 2 : 0);
+      if (pos >= from && pos <= direct) return 'playoff';
+      if (po.playIn && pos > direct && pos <= direct + 4) return 'playin';
+    }
     if (down && pos > size - down.relegateDirect) return 'relegation';
-    if (down?.upperPlayout?.positions.includes(pos)) return 'playout';
-    if (down?.barrage?.upperPosition === pos) return 'playout';
     return null;
   };
 }

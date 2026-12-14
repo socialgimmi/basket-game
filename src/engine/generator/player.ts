@@ -1,4 +1,4 @@
-import { GENERATION, POSITION_TWEAKS, ROLE_PROFILES } from '../config';
+import { GENERATION, HEIGHT, POSITION_TWEAKS, ROLE_PROFILES } from '../config';
 import { POSITION_ROLE, randomAltPositions, randomPosition } from '../positions';
 import { clampRating, computeOvr, marketValue, salaryDemand } from '../ratings';
 import type { Rng } from '../rng';
@@ -24,6 +24,7 @@ export interface PlayerSpec {
   /** Nationality mix of the club's country. */
   homeRegionId?: string;
   homeShare?: number;
+  homeMix?: Record<string, number>;
   /** League economy factors for salary and value (1 = Serie A). */
   wageFactor?: number;
   valueFactor?: number;
@@ -52,6 +53,12 @@ export function generateAttributes(rng: Rng, pos: Position, targetOvr: number): 
   return attrs;
 }
 
+/** Height of a new player for his position (cm). */
+export function generateHeight(rng: Rng, pos: Position): number {
+  const [mean, sd] = HEIGHT[pos];
+  return Math.round(Math.max(mean - 2.5 * sd, Math.min(mean + 2.5 * sd, rng.normal(mean, sd))));
+}
+
 /** Hidden potential: how far the player can still grow. */
 export function generatePotential(rng: Rng, ovr: number, age: number): number {
   const yearsToPeak = Math.max(0, GENERATION.peakAge - age);
@@ -63,15 +70,17 @@ export function generatePotential(rng: Rng, ovr: number, age: number): number {
 export function generatePlayer(rng: Rng, spec: PlayerSpec): Player {
   const region = spec.regionId
     ? REGION_BY_ID[spec.regionId]
-    : pickRegion(rng, spec.homeRegionId ?? 'it', spec.homeShare ?? 0.55);
+    : pickRegion(rng, spec.homeRegionId ?? 'it', spec.homeShare ?? 0.5, spec.homeMix);
   const { firstName, lastName } = generateName(rng, region);
   const targetOvr = Math.max(25, Math.min(92, Math.round(spec.targetOvr)));
-  const position = spec.position && POSITION_ROLE[spec.position] === spec.role ? spec.position : randomPosition(rng, spec.role);
+  const role = spec.position ? POSITION_ROLE[spec.position] : spec.role;
+  const position = spec.position ?? randomPosition(rng, role);
   const attrs = generateAttributes(rng, position, targetOvr);
   const ovr = computeOvr(attrs, position);
   const altPositions = randomAltPositions(rng, position);
   const potential = Math.min(95, generatePotential(rng, ovr, spec.age) + Math.round(spec.potentialBonus ?? 0));
   const contractYears = spec.age <= 19 ? rng.int(2, 4) : rng.int(1, GENERATION.maxContractYears);
+  const height = generateHeight(rng, position);
 
   return {
     id: spec.id,
@@ -79,8 +88,9 @@ export function generatePlayer(rng: Rng, spec: PlayerSpec): Player {
     lastName,
     regionId: region.id,
     birthYear: spec.season - spec.age,
-    role: spec.role,
+    role,
     position,
+    height,
     ...(altPositions.length ? { altPositions } : {}),
     attrs,
     potential,

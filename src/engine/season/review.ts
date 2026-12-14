@@ -9,6 +9,7 @@ import { cupRun, cupWinner, isCupComp, teamCup } from '../cup/cup';
 import { EURO_BY_ID, STAGE_LABEL, euroFixtures, isEuroComp, stageReached, teamEuroComp, tieState } from '../europe/europe';
 import { LEAGUE_BY_ID, leagueOfCompetition } from '../leagues/leagues';
 import { teamCompetition } from '../league/game';
+import { playoffCompId, playoffRun, playoffRunnerUp, playoffWinner } from '../league/playoffs';
 import { computeStandings } from '../league/standings';
 import { sumStats } from '../league/stats';
 import type { Celebration, CupSummary, EuroSummary, Fixture, GameState, SeasonReview, SeasonSummary } from '../types';
@@ -29,7 +30,15 @@ export function checkCelebrations(state: GameState, played: Fixture[]): void {
   const userId = state.meta.userTeamId;
   const season = state.meta.season;
   const userComp = teamCompetition(state.teams[userId]);
-  if (played.some((f) => f.competitionId === userComp)) {
+  const userLeague = LEAGUE_BY_ID[leagueOfCompetition(userComp)];
+  const titleByPlayoff = userLeague?.playoff?.prize === 'titolo';
+  // Title (or promotion) won in the playoffs.
+  if (userLeague?.playoff && played.some((f) => f.competitionId === playoffCompId(userLeague.id))) {
+    if (playoffWinner(state, userLeague.id, season) === userId) {
+      celebrate(state, 'league', titleByPlayoff ? `Campioni ${userLeague.titleOf}` : `${userLeague.playoff.name}: promozione!`);
+    }
+  }
+  if (!titleByPlayoff && played.some((f) => f.competitionId === userComp)) {
     const table = computeStandings(state.teams, state.fixtures, userComp, season);
     if (table[0]?.teamId === userId) {
       const remaining = new Map<number, number>();
@@ -39,7 +48,7 @@ export function checkCelebrations(state: GameState, played: Fixture[]): void {
         remaining.set(f.awayId, (remaining.get(f.awayId) ?? 0) + 1);
       }
       const leader = table[0].points;
-      const clinched = table.slice(1).every((r) => r.points + 3 * (remaining.get(r.teamId) ?? 0) < leader);
+      const clinched = table.slice(1).every((r) => r.points + 2 * (remaining.get(r.teamId) ?? 0) < leader);
       if (clinched) {
         const league = LEAGUE_BY_ID[leagueOfCompetition(userComp)];
         const comp = state.competitions.find((c) => c.id === userComp && c.season === season);
@@ -53,8 +62,8 @@ export function checkCelebrations(state: GameState, played: Fixture[]): void {
       const comp = state.competitions.find((c) => c.id === f.competitionId && c.season === season);
       if (comp && cupWinner(state, comp) === userId) celebrate(state, 'cup', comp.name);
     }
-    if (isEuroComp(f.competitionId) && f.stage === 'f') {
-      const t = tieState(euroFixtures(state, f.competitionId, season), 'f', 0);
+    if (isEuroComp(f.competitionId) && f.stage === 'f' && f.tie === 0) {
+      const t = tieState(state, f.competitionId, 'f', 0, season);
       if (t?.winnerId === userId) celebrate(state, 'europe', EURO_BY_ID[f.competitionId]?.name ?? f.competitionId);
     }
   }
@@ -91,7 +100,7 @@ export function buildSeasonReview(state: GameState, input: ReviewInput): SeasonR
         competitionId: h.competitionId,
         name: comp?.name ?? league?.name ?? h.competitionId,
         championId: h.awards.championId,
-        runnerUpId: h.table[1]?.teamId ?? null,
+        runnerUpId: playoffRunnerUp(state, h.leagueId, S) ?? h.table.find((r) => r.teamId !== h.awards.championId)?.teamId ?? null,
         topScorer: h.awards.topScorer,
         level: league?.level ?? 9,
         country: league?.country ?? '',
@@ -106,7 +115,7 @@ export function buildSeasonReview(state: GameState, input: ReviewInput): SeasonR
 
   // Trophies of the user's club.
   const trophies: string[] = [];
-  if (position === 1) trophies.push(userSummary ? (state.competitions.find((c) => c.id === userComp && c.season === S)?.name ?? 'Campionato') : 'Campionato');
+  if (userSummary?.awards.championId === userId) trophies.push(state.competitions.find((c) => c.id === userComp && c.season === S)?.name ?? 'Campionato');
   for (const c of input.cups) if (c.winnerId === userId) trophies.push(c.name);
   for (const e of input.europe) if (e.winnerId === userId) trophies.push(EURO_BY_ID[e.compId]?.name ?? e.compId);
 
@@ -117,8 +126,8 @@ export function buildSeasonReview(state: GameState, input: ReviewInput): SeasonR
     const lines = p.stats.filter((s) => s.season === S && s.teamId === userId);
     if (lines.length === 0) continue;
     const t = sumStats(lines);
-    if (t.goals > 0 && (!topScorer || t.goals > topScorer.goals)) topScorer = { playerId: p.id, goals: t.goals };
-    if (t.appearances >= 12 && (!bestPlayer || t.avgRating > bestPlayer.rating)) bestPlayer = { playerId: p.id, rating: Math.round(t.avgRating * 100) / 100 };
+    if (t.points > 0 && (!topScorer || t.points > topScorer.goals)) topScorer = { playerId: p.id, goals: t.points, games: t.appearances };
+    if (t.appearances >= 12 && (!bestPlayer || t.avgRating > bestPlayer.rating)) bestPlayer = { playerId: p.id, rating: Math.round(t.avgRating * 10) / 10 };
   }
 
   const euroComp = teamEuroComp(state, userId, S);
@@ -131,7 +140,7 @@ export function buildSeasonReview(state: GameState, input: ReviewInput): SeasonR
   const run = cupRun(state, userId, S);
   const fin = state.teams[userId].finances;
   const L = fin.ledger;
-  const revenue = L.tickets + L.seasonTickets + L.merch + L.tv + L.sponsor + L.prizes + (L.uefa ?? 0) + (L.cup ?? 0) + L.transfersIn + (L.staffIn ?? 0);
+  const revenue = L.tickets + L.seasonTickets + L.merch + L.tv + (L.owner ?? 0) + L.sponsor + L.prizes + (L.uefa ?? 0) + (L.cup ?? 0) + L.transfersIn + (L.staffIn ?? 0);
   const expenses = L.wages + (L.staff ?? 0) + L.maintenance + L.youth + L.training + L.interest + L.investments + L.transfersOut + (L.fines ?? 0);
   const moves = state.transfers.filter((t) => t.season === S && t.loan !== 'end');
 
@@ -148,12 +157,12 @@ export function buildSeasonReview(state: GameState, input: ReviewInput): SeasonR
       position,
       size: table.length,
       won: row?.won ?? 0,
-      drawn: row?.drawn ?? 0,
       lost: row?.lost ?? 0,
-      goalsFor: row?.goalsFor ?? 0,
-      goalsAgainst: row?.goalsAgainst ?? 0,
+      pointsFor: row?.pointsFor ?? 0,
+      pointsAgainst: row?.pointsAgainst ?? 0,
       points: row?.points ?? 0,
       outcome: input.outcome,
+      playoff: playoffRun(state, leagueOfCompetition(userComp), userId, S),
       cup: cup && run ? `${cup.name}: ${run}` : null,
       europe,
       trophies,
