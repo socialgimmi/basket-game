@@ -123,6 +123,27 @@ La scheda del giocatore mostra accanto a ogni attributo il bonus o malus fisico.
   scalano con l'economia di ogni campionato. Ricavi da biglietti, sponsor, TV, premi
   europei e contributo della proprietà.
 
+## Svincolati
+
+I giocatori senza contratto si possono ingaggiare in qualsiasi momento, anche a mercato
+chiuso (`src/engine/market/freeAgents.ts`, parametri in `FREE_AGENCY`):
+
+- **Club CPU.** Ogni giorno di mercato estivo e ogni giornata di campionato i club
+  valutano gli svincolati che entrerebbero nella loro rotazione (tra i primi 8 della
+  rosa; per i giovani conta anche il potenziale). Se la rosa è piena o manca spazio nel
+  monte ingaggi, il club libera il suo giocatore più debole. Il giocatore sceglie il
+  club più prestigioso tra quelli interessati.
+- **Richieste.** Uno svincolato chiede ciò che vale nel campionato del club, non il suo
+  vecchio stipendio. Le pretese scendono durante l'estate e poi di giornata in giornata
+  nella stagione. Se nessuno può pagarlo per intero accetta un ingaggio ridotto, e ancora
+  di più per un ruolo da protagonista.
+- **Conti.** I club firmano svincolati restando sotto il 92% del budget ingaggi. Un club
+  in rosso può solo sostituire un giocatore con uno che non costa di più.
+- **NBA.** In estate le franchigie sostituiscono il loro giocatore più debole con uno
+  svincolato migliore.
+- **Ritiro.** Chi resta senza squadra per un'intera stagione lascia il basket
+  professionistico (sempre se ha OVR sotto 50).
+
 ## Partite
 
 Simulazione per possessi (circa 72 per squadra, 4 quarti da 10 minuti, supplementari da 5

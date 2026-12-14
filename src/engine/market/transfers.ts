@@ -5,7 +5,7 @@
  */
 
 import { coachTactics } from '../coach/coach';
-import { GENERATION, MARKET, TRANSFERS, YOUTH } from '../config';
+import { FREE_AGENCY, GENERATION, MARKET, TRANSFERS, YOUTH } from '../config';
 import { clubPayroll, payTransfer } from '../finance/finance';
 import { playerEcon, teamEcon, wageFactor } from '../leagues/economy';
 import { squadOf } from '../league/game';
@@ -30,7 +30,8 @@ export function ownerOf(p: Player): number | null {
 /**
  * Salary a player asks to join `buyerId`: what his level is worth in the
  * buyer's league (never less than 85% of what he earns now), more if the club
- * is less prestigious than his current one.
+ * is less prestigious than his current one. Free agents ask what they are
+ * worth in the buyer's league, less the longer they stay unsigned.
  */
 export function joiningSalary(state: GameState, p: Player, buyerId?: number): number {
   const econ = buyerId !== undefined ? teamEcon(state.teams[buyerId]) : playerEcon(state, p.teamId);
@@ -38,10 +39,34 @@ export function joiningSalary(state: GameState, p: Player, buyerId?: number): nu
   if (buyerId !== undefined && p.teamId !== null && isNbaLeague(state.teams[p.teamId].leagueId) && !isNbaLeague(state.teams[buyerId].leagueId)) {
     return salaryFromNba(state.meta.seed, state.meta.season, p, p.contract.salary, wageFactor(econ));
   }
-  const base = Math.max(p.contract.salary * 0.85, salaryDemand(playerOvr(p), ageOf(p, state.meta.season), wageFactor(econ)));
-  if (buyerId === undefined || p.teamId === null) return roundMoney(base);
+  const demand = salaryDemand(playerOvr(p), ageOf(p, state.meta.season), wageFactor(econ));
+  if (p.teamId === null) {
+    // A free agent asks what he is worth in the buyer's league (his last club's
+    // wages do not matter any more). Just out of the NBA, in the summer, he
+    // still aims higher (the cut he accepts on his NBA salary).
+    const fresh = p.exNba && p.exNba.season === state.meta.season && state.meta.phase === 'offseason';
+    const base = fresh ? salaryFromNba(state.meta.seed, state.meta.season, p, p.exNba!.salary, wageFactor(econ)) : demand;
+    return roundMoney(base * freeAgentDiscount(state, p));
+  }
+  const base = Math.max(p.contract.salary * 0.85, demand);
+  if (buyerId === undefined) return roundMoney(base);
   const gap = state.teams[p.teamId].reputation - state.teams[buyerId].reputation;
   return roundMoney(base * (1 + Math.max(0, gap) * MARKET.reputationWageFactor));
+}
+
+/**
+ * Share of his normal salary a free agent asks: everything at the start of the
+ * summer, less as the summer goes on, and less and less once the season has
+ * started (a player still at home in midseason takes almost any offer).
+ */
+export function freeAgentDiscount(state: GameState, p: Player): number {
+  if (p.teamId !== null) return 1;
+  const season = state.meta.season;
+  if (p.contract.expiresSeason < season - 1) return FREE_AGENCY.idleSeason;
+  if (state.meta.phase !== 'offseason') {
+    return Math.max(FREE_AGENCY.inSeasonFloor, FREE_AGENCY.inSeason - FREE_AGENCY.inSeasonDayCut * state.meta.marketDay);
+  }
+  return Math.max(FREE_AGENCY.summerFloor, FREE_AGENCY.summerStart - FREE_AGENCY.summerDayCut * state.meta.marketDay);
 }
 
 /** Rank (1 = best) of a player in his club's first team by OVR. */

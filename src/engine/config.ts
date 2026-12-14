@@ -454,8 +454,10 @@ export const RETIREMENT = {
   ],
   /** Extra probability for players without a club (aged 30+). */
   freeAgentBonus: 0.3,
-  /** Free agents unsigned for over a season leave professional basketball with this probability. */
-  idleFreeAgentExit: 0.6,
+  /** Free agents unsigned for a whole season leave professional basketball with this probability... */
+  idleFreeAgentExit: 0.75,
+  /** ...always if they are below the level of the weakest league (OVR under this). */
+  idleFreeAgentMinOvr: 50,
   /** Extra probability for weak veterans (aged 30+, OVR below this). */
   weakOvr: 56,
   weakBonus: 0.15,
@@ -540,6 +542,64 @@ export const CONTRACTS = {
   releaseChance: 0.7,
   /** CPU clubs may exceed the wage budget by this factor to renew a key player. */
   keyPlayerBudgetSlack: 1.15,
+};
+
+/**
+ * Free agency. Unsigned players are not left at home: CPU clubs sign those who
+ * would play in their rotation, on any day of the season (free agents can be
+ * signed outside the transfer windows). The longer a player stays without a
+ * club, the less he asks.
+ */
+export const FREE_AGENCY = {
+  /** Daily chance that a club looks at a given free agent: summer days, league days. */
+  activityOffseason: 0.8,
+  activitySeason: 0.3,
+  /** He signs only where he would be in the rotation: better than the club's n-th best player. */
+  rotationRank: 8,
+  /** At most this many players of his role above the template (no sixth centre). */
+  roleExcess: 1,
+  /** A full squad, or one short of wage room, releases its weakest player if he is at least this much worse. */
+  releaseMargin: 5,
+  /** Oldest free agent clubs consider. */
+  maxAge: 35,
+  /** Salary asked by a free agent, as a share of his normal demand: first summer days... */
+  summerStart: 1,
+  /** ...minus this per summer market day... */
+  summerDayCut: 0.04,
+  /** ...never below this during the summer. */
+  summerFloor: 0.8,
+  /** Still unsigned when the season starts: this share, minus a little every league day, down to the floor. */
+  inSeason: 0.75,
+  inSeasonDayCut: 0.015,
+  inSeasonFloor: 0.4,
+  /** After a whole season without a club. */
+  idleSeason: 0.4,
+  /** NBA clubs replace their weakest player with a free agent at least this much better. */
+  nbaUpgradeMargin: 3,
+  nbaMinOvr: 76,
+  nbaMaxAge: 33,
+  /** Contract length for free agents: 1 to this many seasons. */
+  maxYears: 2,
+  /**
+   * When a club cannot pay what he asks, he takes what fits in its wage budget
+   * if it is at least this share of his demand. Clubs stretch their budget for
+   * a player who would be among their best (CONTRACTS.keyPlayerBudgetSlack).
+   */
+  minShareAccepted: 0.5,
+  keyPlayerRank: 4,
+  /**
+   * Clubs sign free agents only while their wage bill stays under this share
+   * of the board's budget (this share × keyPlayerBudgetSlack for a key player):
+   * the budget already counts on all the expected revenue.
+   */
+  budgetShare: 0.92,
+  /** A player who would be among the club's best accepts even this share of his demand (a leading role). */
+  keyMinShareAccepted: 0.35,
+  /** A club with cash may swap a bench player for a better free agent even if its wage bill grows by up to this share of the budget. */
+  swapExtra: 0.03,
+  /** Young players are judged also on their potential: weight of (potential - OVR). */
+  youngMaxAge: 23,
+  youngPotentialWeight: 0.5,
 };
 
 export const TRANSFERS = {

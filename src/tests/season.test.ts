@@ -173,9 +173,14 @@ describe('season transitions', () => {
     const retired = Object.values(g.players).filter((p) => p.retired);
     expect(retired.length).toBeGreaterThan(40);
     for (const p of retired) expect(p.teamId).toBeNull();
-    // Retirements are mostly veterans (idle free agents can leave earlier).
-    const veterans = retired.filter((p) => ageOf(p, p.retiredSeason! + 1) >= 30).length;
-    expect(veterans / retired.length).toBeGreaterThan(0.6);
+    // Players retiring from a club are mostly veterans; free agents nobody
+    // signed for the whole season leave at any age.
+    const fromClubs = retired.filter((p) => p.contract.expiresSeason >= p.retiredSeason!);
+    const veterans = fromClubs.filter((p) => ageOf(p, p.retiredSeason! + 1) >= 30).length;
+    expect(fromClubs.length).toBeGreaterThan(20);
+    expect(veterans / fromClubs.length).toBeGreaterThan(0.6);
+    const idle = retired.filter((p) => p.contract.expiresSeason < p.retiredSeason!);
+    for (const p of idle) expect(p.squad).toBe('senior');
     const youth = Object.values(g.players).filter((p) => p.joinedSeason > 2027 && !p.retired && p.teamId !== null);
     expect(youth.length).toBeGreaterThan(100);
     expect(youth.every((p) => ageOf(p, p.joinedSeason) <= 36)).toBe(true);

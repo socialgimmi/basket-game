@@ -11,7 +11,7 @@
  * These functions MUTATE the state they receive (except the read helpers).
  */
 
-import { GENERATION, NBA } from '../config';
+import { FREE_AGENCY, GENERATION, NBA } from '../config';
 import { generatePlayer } from '../generator/player';
 import { REGIONS } from '../generator/regions';
 import { valueFactor, wageFactor } from '../leagues/economy';
@@ -227,9 +227,14 @@ export function nbaPayCut(p: Player): number | null {
   return Math.max(0, 1 - p.contract.salary / p.exNba.salary);
 }
 
+/** How much an NBA club wants to keep a player: his level, and for the young what they can become. */
+function keepScore(p: Player, season: number): number {
+  return playerOvr(p) + (ageOf(p, season) <= 23 ? Math.max(0, p.potential - playerOvr(p)) * 0.6 : 0);
+}
+
 function signForNba(state: GameState, p: Player, teamId: number, fee: number): void {
   const season = state.meta.season;
-  const roster = squadOf(state, teamId).sort((a, b) => playerOvr(a) - playerOvr(b));
+  const roster = squadOf(state, teamId).sort((a, b) => keepScore(a, season) - keepScore(b, season));
   if (roster.length >= NBA.rosterMax) leaveNba(state, roster[0]);
   transferPlayer(state, p, teamId, fee, nbaSalary(p, season));
   p.contract.expiresSeason = season + 2 + (ageOf(p, season) <= 23 ? 1 : 0);
@@ -280,6 +285,34 @@ export interface NbaSummerReport {
   toNba: number;
   toEurope: number;
   offersToUser: number;
+  /** Free agents signed by NBA clubs in place of a weaker player. */
+  nbaFreeAgents: number;
+}
+
+/** NBA clubs sign the free agents better than their weakest player. Returns the signings. */
+export function nbaFreeAgency(state: GameState, rng: Rng): number {
+  const season = state.meta.season;
+  const teams = nbaTeams(state);
+  const agents = Object.values(state.players)
+    .filter((p) => !p.retired && p.teamId === null && p.squad === 'senior' && ageOf(p, season) <= FREE_AGENCY.nbaMaxAge)
+    .map((p) => ({ p, ovr: playerOvr(p) }))
+    .filter((a) => a.ovr >= FREE_AGENCY.nbaMinOvr)
+    .sort((a, b) => b.ovr - a.ovr);
+  let signed = 0;
+  for (const { p, ovr } of agents) {
+    // A club he would improve: room on the roster, or a weaker player to let go.
+    const clubs = teams.filter((t) => {
+      if (p.exNba?.teamId === t.id && p.exNba.season === season) return false;
+      const squad = squadOf(state, t.id);
+      if (squad.length < NBA.rosterMax) return true;
+      const weakest = Math.min(...squad.map((x) => keepScore(x, season)));
+      return ovr >= weakest + FREE_AGENCY.nbaUpgradeMargin;
+    });
+    if (!clubs.length) continue;
+    signForNba(state, p, rng.pick(clubs).id, 0);
+    signed++;
+  }
+  return signed;
 }
 
 /**
@@ -287,7 +320,7 @@ export interface NbaSummerReport {
  * (the new season has already started: state.meta.season is the new one).
  */
 export function nbaOffseason(state: GameState, rng: Rng): NbaSummerReport {
-  const report: NbaSummerReport = { toNba: 0, toEurope: 0, offersToUser: 0 };
+  const report: NbaSummerReport = { toNba: 0, toEurope: 0, offersToUser: 0, nbaFreeAgents: 0 };
   const teams = nbaTeams(state);
   if (!teams.length) return report;
   const season = state.meta.season;
@@ -365,9 +398,8 @@ export function nbaOffseason(state: GameState, rng: Rng): NbaSummerReport {
 
   // 4. Rosters: trim to the maximum, fill to the target with the best free agents or new players.
   // Young players are kept for what they can become.
-  const keepScore = (p: Player) => playerOvr(p) + (ageOf(p, season) <= 23 ? Math.max(0, p.potential - playerOvr(p)) * 0.6 : 0);
   for (const t of teams) {
-    let squad = squadOf(state, t.id).sort((a, b) => keepScore(a) - keepScore(b));
+    let squad = squadOf(state, t.id).sort((a, b) => keepScore(a, season) - keepScore(b, season));
     while (squad.length > NBA.rosterMax) {
       leaveNba(state, squad[0]);
       squad = squad.slice(1);
@@ -389,6 +421,11 @@ export function nbaOffseason(state: GameState, rng: Rng): NbaSummerReport {
       }
     }
   }
+
+  // 4b. NBA free agency: a free agent clearly better than a club's weakest
+  // player takes his place (good players released by one club are signed by
+  // another instead of staying at home).
+  report.nbaFreeAgents = nbaFreeAgency(state, rng);
 
   // 5. Released NBA players sign in Europe, accepting a lower salary.
   const exNba = Object.values(state.players)

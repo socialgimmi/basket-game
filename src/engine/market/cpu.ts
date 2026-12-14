@@ -19,6 +19,7 @@ import { neededPosition, positionFit } from '../positions';
 import { europeanTeams, isNbaLeague, LEAGUE_BY_ID } from '../leagues/leagues';
 import { addOffer, askingPrice, buyerMax, expireOffers, loanFee } from './negotiation';
 import { canAfford, canLetGo, joiningSalary, transferPlayer } from './transfers';
+import { cpuSignFreeAgents } from './freeAgents';
 import { replenishSquad } from './squad';
 import { isWindowOpen } from './window';
 
@@ -98,10 +99,12 @@ export interface MarketDayReport {
   proposals: number;
 }
 
-/** One market day. Does nothing when the window is closed. */
+/** One market day: free agents every day, transfers only while a window is open. */
 export function cpuMarketDay(state: GameState, rng: Rng): MarketDayReport {
   const report: MarketDayReport = { cpuDeals: 0, offersToUser: 0, proposals: 0 };
   expireOffers(state);
+  // Free agents can be signed on any day, inside or outside the windows.
+  report.cpuDeals += cpuSignFreeAgents(state, rng);
   if (!isWindowOpen(state)) return report;
   cpuListPlayers(state);
   const userId = state.meta.userTeamId;

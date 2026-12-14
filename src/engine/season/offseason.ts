@@ -30,6 +30,7 @@ import { playoffCompId, playoffRun, playoffWinner } from '../league/playoffs';
 import { computeStandings } from '../league/standings';
 import { seasonLeaders, topScorers } from '../league/stats';
 import { cpuListPlayers, cpuMarketDay, type MarketDayReport } from '../market/cpu';
+import { cpuSignFreeAgents } from '../market/freeAgents';
 import { addPlayerForRole, MIN_PER_ROLE, neediestRole } from '../market/squad';
 import { dropFromTactics, endLoan, transferPlayer } from '../market/transfers';
 import { developPlayer, retirementChance } from '../progression/develop';
@@ -172,6 +173,8 @@ function marketDay(state: GameState, rng: Rng): MarketDayReport {
   state.meta.marketDay++;
   const report = cpuMarketDay(state, rng);
   fixAllCpuSquads(state, rng);
+  // Players released today find a new club before the day is over.
+  report.cpuDeals += cpuSignFreeAgents(state, rng);
   return report;
 }
 
@@ -384,9 +387,11 @@ export function finishSeason(state: GameState): SeasonReport {
     }
   }
 
-  // Free agents nobody signed for over a season leave professional football.
+  // Free agents nobody signed for the whole season leave professional basketball
+  // (always those below the level of the weakest league).
   for (const p of activePlayers(state)) {
-    if (p.teamId === null && p.contract.expiresSeason < S - 1 && rng.chance(RETIREMENT.idleFreeAgentExit)) {
+    if (p.teamId !== null || p.squad !== 'senior' || p.contract.expiresSeason >= S) continue;
+    if (playerOvr(p) < RETIREMENT.idleFreeAgentMinOvr || rng.chance(RETIREMENT.idleFreeAgentExit)) {
       retirePlayer(state, p);
       retired++;
     }
@@ -517,6 +522,7 @@ export function startSeason(state: GameState): void {
     newsFor(state, 'transfer', `Rosa incompleta: il club inserisce ${fullName(p)} (${p.role})`, p, [userId]);
   }
   fixAllCpuSquads(state, rng);
+  cpuSignFreeAgents(state, rng);
   refreshValues(state);
   scheduleSeason(state, season);
   startSeasonFinances(state);
