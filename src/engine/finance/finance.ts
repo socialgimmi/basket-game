@@ -193,6 +193,15 @@ export function attendance(team: Team, form = 1): number {
  * rarely break even and live on it. Bigger clubs have richer owners.
  */
 export function ownerFunding(team: Team): number {
+  const full = ownerCommitment(team);
+  // Owners cover losses, they do not fill the safe: the money actually paid fades as cash piles up.
+  const budget = Math.max(1, team.finances.wageBudget);
+  const taper = Math.max(0, Math.min(1, (FINANCE.ownerCashCeiling - team.finances.cash / budget) / (FINANCE.ownerCashCeiling - FINANCE.ownerCashFloor)));
+  return roundMoney(full * taper);
+}
+
+/** What the owner commits to put in each season (used by the board to plan the budget). */
+export function ownerCommitment(team: Team): number {
   if (team.ownerFunding !== undefined) return team.ownerFunding;
   return roundMoney((FINANCE.ownerBase + FINANCE.ownerPerSize * clubSize(team.reputation)) * teamEcon(team));
 }
@@ -204,7 +213,7 @@ export function projectedRevenue(team: Team): number {
   const crowd = attendance(team);
   const matchTickets = Math.max(0, crowd - Math.min(f.seasonTicketHolders, crowd)) * f.ticketPrice * games;
   const seasonTickets = f.seasonTicketHolders * f.seasonTicketPrice;
-  return matchTickets + seasonTickets + merchIncome(team) + tvMoney(team) + ownerFunding(team) + sponsorIncome(team) + f.parachute + (f.euroExpected ?? 0);
+  return matchTickets + seasonTickets + merchIncome(team) + tvMoney(team) + ownerCommitment(team) + sponsorIncome(team) + f.parachute + (f.euroExpected ?? 0);
 }
 
 /** Yearly cost of the youth scouting network (abroad costs more), scaled by the league economy. */

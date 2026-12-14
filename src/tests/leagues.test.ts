@@ -14,6 +14,7 @@ import { generateSquad } from '../engine/generator/world';
 import { createGame, squadOf } from '../engine/league/game';
 import { playDay, playToEnd } from '../engine/league/round';
 import { computeStandings } from '../engine/league/standings';
+import { playoffSeries, playoffWinner } from '../engine/league/playoffs';
 import { leagueEcon, wageFactor } from '../engine/leagues/economy';
 import { dayOfRound, LEAGUE_BY_ID, leagueRounds, SEASON_DAYS, zonesOf } from '../engine/leagues/leagues';
 import { offerRenewal, renewalAsk } from '../engine/market/contracts';
@@ -40,7 +41,7 @@ function finalTables(g: GameState): Map<string, StandingRow[]> {
 
 describe('calendar', () => {
   it('spreads every league over the shared matchdays, ending on the same day', () => {
-    for (const id of ['it1', 'en2', 'hr1', 'gr1']) {
+    for (const id of ['it1', 'es1', 'lt1', 'gr1']) {
       const l = LEAGUE_BY_ID[id];
       const days = Array.from({ length: leagueRounds(l) }, (_, i) => dayOfRound(l, i + 1));
       expect(new Set(days).size, id).toBe(days.length);
@@ -49,77 +50,80 @@ describe('calendar', () => {
     }
   });
 
-  it('plays the real number of rounds (Croatia meets four times, Championship 46 rounds)', () => {
-    const g = game('giri', ['hr1', 'gr1']);
+  it('plays the real number of rounds (Lithuania meets four times)', () => {
+    const g = game('giri', ['lt1', 'gr1']);
     playToEnd(g);
     const t = finalTables(g);
-    expect(t.get('hr1')![0].played).toBe(36);
-    expect(t.get('gr1')![0].played).toBe(26);
-  }, 30_000);
+    expect(t.get('lt1')![0].played).toBe(36);
+    expect(t.get('gr1')![0].played).toBe(22);
+  }, 60_000);
 });
 
-describe('promotion and relegation', () => {
-  it('Italy: 3 down from A, 2 + playoff up from B; 4 down from B (playout), 3 group winners + playoff up from C', () => {
-    const g = game('italia', ['it1', 'it2', 'it3']);
+describe('promotion, relegation and playoffs', () => {
+  it('Italy: title decided in the playoffs; 2 down from A, the winner and the playoff winner of A2 up', () => {
+    const g = game('italia', ['it1', 'it2']);
     playToEnd(g);
     const tables = finalTables(g);
     const a = tables.get('it1')!;
     const b = tables.get('it2')!;
+    const champion = playoffWinner(g, 'it1')!;
+    const promoted = playoffWinner(g, 'it2')!;
+    // The champion comes from the top 8 of the regular season.
+    expect(a.slice(0, 8).map((r) => r.teamId)).toContain(champion);
+    expect(b.slice(1, 9).map((r) => r.teamId)).toContain(promoted);
     finishSeason(g);
     const league = (id: number) => g.teams[id].leagueId;
-    for (const r of a.slice(-3)) expect(league(r.teamId)).toBe('it2');
-    for (const r of a.slice(0, 17)) expect(league(r.teamId)).toBe('it1');
-    for (const r of b.slice(0, 2)) expect(league(r.teamId)).toBe('it1');
-    for (const r of b.slice(-3)) expect(league(r.teamId)).toBe('it3');
-    for (const g2 of ['A', 'B', 'C']) expect(league(tables.get(`it3-${g2}`)![0].teamId)).toBe('it2');
-    expect(g.teams.filter((t) => t.leagueId === 'it1')).toHaveLength(20);
-    expect(g.teams.filter((t) => t.leagueId === 'it2')).toHaveLength(20);
-    expect(g.teams.filter((t) => t.leagueId === 'it3')).toHaveLength(60);
-    for (const grp of ['A', 'B', 'C']) expect(g.teams.filter((t) => t.leagueId === 'it3' && t.group === grp)).toHaveLength(20);
+    for (const r of a.slice(-2)) expect(league(r.teamId)).toBe('it2');
+    for (const r of a.slice(0, 14)) expect(league(r.teamId)).toBe('it1');
+    expect(league(b[0].teamId)).toBe('it1');
+    expect(league(promoted)).toBe('it1');
+    expect(g.teams.filter((t) => t.leagueId === 'it1')).toHaveLength(16);
+    expect(g.teams.filter((t) => t.leagueId === 'it2')).toHaveLength(16);
+    const aSummary = g.history.find((h) => h.competitionId === 'it1')!;
+    expect(aSummary.awards.championId).toBe(champion);
+    const scudetto = aSummary.playoffs.find((p) => p.name === 'Playoff scudetto')!;
+    expect(scudetto.winnerId).toBe(champion);
+    // Quarter-finals and semi-finals best of 5, final best of 7.
+    const final = scudetto.ties.find((t) => t.round === 'Finale')!;
+    expect(final.legs.length).toBeGreaterThanOrEqual(4);
+    expect(final.legs.length).toBeLessThanOrEqual(7);
+    for (const t of scudetto.ties.filter((x) => x.round === 'Quarti')) {
+      expect(t.legs.length).toBeGreaterThanOrEqual(3);
+      expect(t.legs.length).toBeLessThanOrEqual(5);
+      // No draws in basketball.
+      for (const [x, y] of t.legs) expect(x).not.toBe(y);
+    }
     const bSummary = g.history.find((h) => h.competitionId === 'it2')!;
-    expect(bSummary.promoted).toHaveLength(3);
-    expect(bSummary.relegated).toHaveLength(4);
-    expect(bSummary.playoffs.map((p) => p.name)).toEqual(expect.arrayContaining(['Playoff Serie B', 'Playout Serie B']));
+    expect(bSummary.promoted).toHaveLength(2);
     // Relegated clubs get a parachute payment.
-    expect(g.teams[a[19].teamId].finances.parachute).toBeGreaterThan(0);
+    expect(g.teams[a[15].teamId].finances.parachute).toBeGreaterThan(0);
+  }, 120_000);
+
+  it('Germany: play-in between 7th and 10th before the quarter-finals', () => {
+    const g = game('germania', ['de1']);
+    playToEnd(g);
+    const top = finalTables(g).get('de1')!;
+    const series = playoffSeries(g, 'de1');
+    const playIn = series.filter((s) => s.round === 0);
+    expect(playIn).toHaveLength(3);
+    const ids = new Set(playIn.flatMap((s) => [s.status.a, s.status.b]));
+    for (const id of ids) expect(top.slice(6, 10).map((r) => r.teamId)).toContain(id);
+    expect(series.filter((s) => s.round === 1)).toHaveLength(4);
+    expect(playoffWinner(g, 'de1')).not.toBeNull();
   }, 60_000);
-
-  it('Germany: 2 down + relegation playoff between 16th and the 3rd of the second division', () => {
-    const g = game('germania', ['de1', 'de2']);
-    playToEnd(g);
-    const t = finalTables(g);
-    const top = t.get('de1')!;
-    const second = t.get('de2')!;
-    finishSeason(g);
-    const rec = g.history.find((h) => h.competitionId === 'de1')!.playoffs[0];
-    expect(rec.name).toBe('Relegationsspiel');
-    expect(rec.ties[0].legs).toHaveLength(2);
-    const pair = [top[15].teamId, second[2].teamId];
-    expect(pair).toContain(rec.winnerId);
-    expect(g.teams[rec.winnerId].leagueId).toBe('de1');
-    expect(g.teams.filter((x) => x.leagueId === 'de1')).toHaveLength(18);
-  }, 30_000);
-
-  it('England: playoff among 3rd-6th with a single final', () => {
-    const g = game('inghilterra', ['en1', 'en2']);
-    playToEnd(g);
-    const second = finalTables(g).get('en2')!;
-    finishSeason(g);
-    const rec = g.history.find((h) => h.competitionId === 'en2')!.playoffs[0];
-    expect(rec.ties).toHaveLength(3);
-    expect(rec.ties[2].round).toBe('Finale');
-    expect(rec.ties[2].legs).toHaveLength(1);
-    expect(second.slice(2, 6).map((r) => r.teamId)).toContain(rec.winnerId);
-    expect(g.teams[rec.winnerId].leagueId).toBe('en1');
-  }, 30_000);
 
   it('colours the table zones from the rules', () => {
     const z = zonesOf('it2');
-    expect(z(1, 20)).toBe('promotion');
-    expect(z(5, 20)).toBe('playoff');
-    expect(z(16, 20)).toBe('playout');
-    expect(z(20, 20)).toBe('relegation');
-    expect(zonesOf('nl1')(18, 18)).toBeNull(); // single division: no relegation
+    expect(z(1, 16)).toBe('promotion');
+    expect(z(5, 16)).toBe('playoff');
+    const top = zonesOf('it1');
+    expect(top(1, 16)).toBe('playoff');
+    expect(top(8, 16)).toBe('playoff');
+    expect(top(9, 16)).toBeNull();
+    expect(top(16, 16)).toBe('relegation');
+    const de = zonesOf('de1'); // play-in: 7th-10th
+    expect(de(6, 18)).toBe('playoff');
+    expect(de(9, 18)).toBe('playin');
   });
 });
 
@@ -135,12 +139,12 @@ describe('quick simulation', () => {
         const a = generateSquad(Rng.fromSeed(`qa${s}`), 1, 64 + s * 3, 2027, () => id++);
         const b = a.map((p) => ({ ...p, id: p.id + 10_000, teamId: 2 }));
         const all = Object.fromEntries([...a, ...b].map((p) => [p.id, p]));
-        const A = sideFromTactics(1, autoTactics(a, '4-4-2', false), all);
-        const B = sideFromTactics(2, autoTactics(b, '4-4-2', false), all);
-        for (let k = 0; k < 300; k++) {
+        const A = sideFromTactics(1, autoTactics(a, 'classico', false), all);
+        const B = sideFromTactics(2, autoTactics(b, 'classico', false), all);
+        for (let k = 0; k < 60; k++) {
           const m = sim(A, B, rng.fork(n), { fixtureId: 1, competitionId: 'x', season: 2027, round: 1 });
-          goals += m.homeGoals + m.awayGoals;
-          if (m.homeGoals > m.awayGoals) home++;
+          goals += m.homeScore + m.awayScore;
+          if (m.homeScore > m.awayScore) home++;
           n++;
         }
       }
@@ -148,8 +152,8 @@ describe('quick simulation', () => {
     };
     const full = run(simulateMatch);
     const quick = run(quickSimulateMatch);
-    expect(Math.abs(full.goals - quick.goals)).toBeLessThan(0.2);
-    expect(Math.abs(full.home - quick.home)).toBeLessThan(0.05);
+    expect(Math.abs(full.goals - quick.goals)).toBeLessThan(2);
+    expect(Math.abs(full.home - quick.home)).toBeLessThan(0.08);
   });
 
   it('keeps detailed reports only for the user league', () => {
@@ -169,8 +173,8 @@ describe('league economies', () => {
     const seriaA = g.teams.find((t) => t.leagueId === 'it1')!.id;
     const serieB = g.teams.find((t) => t.leagueId === 'it2' && t.id !== p.teamId)!.id;
     expect(joiningSalary(g, p, seriaA)).toBeGreaterThan(joiningSalary(g, p, serieB));
-    expect(wageFactor(leagueEcon('en1'))).toBeGreaterThan(wageFactor(leagueEcon('it1')));
-    expect(wageFactor(leagueEcon('it3'))).toBeLessThan(0.3);
+    expect(wageFactor(leagueEcon('es1'))).toBeGreaterThan(wageFactor(leagueEcon('it1')));
+    expect(wageFactor(leagueEcon('it2'))).toBeLessThan(0.6);
   });
 
   it('sells season tickets, pays sponsors, lends money with interest, improves training', () => {

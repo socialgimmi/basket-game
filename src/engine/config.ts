@@ -376,13 +376,13 @@ export const PROGRESSION = {
   /** Average yearly change after the peak, by age (upper bound inclusive). */
   decline: [
     { maxAge: 29, delta: 0 },
-    { maxAge: 30, delta: -0.6 },
-    { maxAge: 31, delta: -1.0 },
-    { maxAge: 32, delta: -1.6 },
-    { maxAge: 33, delta: -2.2 },
-    { maxAge: 34, delta: -2.8 },
-    { maxAge: 35, delta: -3.4 },
-    { maxAge: 99, delta: -4.4 },
+    { maxAge: 30, delta: -0.2 },
+    { maxAge: 31, delta: -0.6 },
+    { maxAge: 32, delta: -1.1 },
+    { maxAge: 33, delta: -1.7 },
+    { maxAge: 34, delta: -2.3 },
+    { maxAge: 35, delta: -3.0 },
+    { maxAge: 99, delta: -4.0 },
   ],
   /** Random part of the yearly change (standard deviation, OVR points). */
   noiseSd: 1.8,
@@ -500,6 +500,8 @@ export const CONTRACTS = {
   keepTopN: 9,
   keepYoungAge: 22,
   releaseChance: 0.7,
+  /** CPU clubs may exceed the wage budget by this factor to renew a key player. */
+  keyPlayerBudgetSlack: 1.15,
 };
 
 export const TRANSFERS = {
@@ -604,8 +606,8 @@ export const FINANCE = {
   minCapacity: 2_500,
   maxCapacity: 20_000,
   /** Reference ticket price = base + perRep × reputation. */
-  ticketPriceBase: 10,
-  ticketPricePerRep: 0.25,
+  ticketPriceBase: 7,
+  ticketPricePerRep: 0.17,
   /** Demand changes with (reference / price)^elasticity. */
   priceElasticity: 1.3,
   minTicketPrice: 5,
@@ -623,6 +625,9 @@ export const FINANCE = {
   /** Owner's contribution = ownerBase + ownerPerSize × size (× league economy). */
   ownerBase: 250_000,
   ownerPerSize: 5_000_000,
+  /** Owner money is full while cash is below `ownerCashFloor` × wage budget, none above `ownerCashCeiling` ×. */
+  ownerCashFloor: 0.1,
+  ownerCashCeiling: 0.6,
 
   // --- Costs (per season) ----------------------------------------------------
   /** Arena rent and upkeep per seat. */
@@ -744,7 +749,7 @@ export const EUROPE = {
     bcl: { start: 150_000, win: 10_000, pi: 0, r16: 30_000, qf: 50_000, sf: 100_000, f: 150_000, champion: 600_000, rankPool: 150_000 },
   } as Record<string, Record<string, number>>,
   /** European nights: ticket price multiplier and extra demand. */
-  ticketPriceFactor: 1.35,
+  ticketPriceFactor: 1.2,
   demandFactor: 1.25,
   /** Coefficient points (per season) for seeding: win and stage bonuses. */
   coeffWin: 1,

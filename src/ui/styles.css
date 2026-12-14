@@ -301,10 +301,9 @@ td.actions > div { display: inline-flex; gap: 6px; }
 .ovr.lg { min-width: 64px; height: 50px; font-size: 34px; border-radius: 12px; }
 .t-top { color: var(--r-top); } .t-good { color: var(--r-good); } .t-ok { color: var(--r-ok); } .t-low { color: var(--r-low); } .t-bad { color: var(--r-bad); }
 .role { display: inline-block; min-width: 38px; text-align: center; font-size: 11px; font-weight: 800; padding: 3px 5px; border-radius: 6px; color: #fff; letter-spacing: 0.04em; }
-.role-POR { background: #d29a00; }
-.role-DIF { background: #2f6fd6; }
-.role-CEN { background: #179a55; }
-.role-ATT { background: #d53f3f; }
+.role-G { background: #2f6fd6; }
+.role-F { background: #179a55; }
+.role-C { background: #d26a00; }
 .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--surface-3); color: var(--fg-soft); font-weight: 600; white-space: nowrap; }
 .badge.injury { background: var(--danger-soft); color: var(--danger); }
 .badge.susp { background: var(--warn-soft); color: var(--warn); }
@@ -389,7 +388,7 @@ td.actions > div { display: inline-flex; gap: 6px; }
 .stat-bar .sb-track { display: flex; gap: 3px; height: 8px; }
 .stat-bar .sb-track span { border-radius: 4px; }
 .timeline { list-style: none; padding: 0; margin: 0; }
-.timeline li { display: grid; grid-template-columns: 54px 28px 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.timeline li { display: grid; grid-template-columns: 78px 28px 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 14px; }
 .timeline li:last-child { border-bottom: none; }
 .timeline .ev-min { text-align: right; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .timeline .ev-icon { text-align: center; }
@@ -527,3 +526,7 @@ td.actions > div { display: inline-flex; gap: 6px; }
   .confetti { display: none; }
 }
 .mt-16 { margin-top: 16px; }
+
+/* Play-by-play: scrollable, clock on one line. */
+.timeline[data-testid='events'] { max-height: 640px; overflow-y: auto; }
+.timeline .ev-min { white-space: nowrap; min-width: 64px; }

@@ -36,7 +36,7 @@ export function StandingsTable({ game, table, only, compact, competitionId, zone
           <tr>
             <th className="num">#</th>
             <th>Squadra</th>
-            <th className="num" title="Giocate">G</th>
+            {!compact && <th className="num" title="Giocate">G</th>}
             <th className="num" title="Vinte">V</th>
             <th className="num" title="Perse">P</th>
             {!compact && (
@@ -45,7 +45,7 @@ export function StandingsTable({ game, table, only, compact, competitionId, zone
                 <th className="num" title="Punti subiti">PS</th>
               </>
             )}
-            <th className="num" title="Differenza punti">+/-</th>
+            {!compact && <th className="num" title="Differenza punti">+/-</th>}
             <th className="num" title="Punti in classifica (2 per vittoria)">Pt</th>
             {!compact && <th>Forma</th>}
           </tr>
@@ -66,7 +66,7 @@ export function StandingsTable({ game, table, only, compact, competitionId, zone
               <td>
                 <TeamLink team={game.teams[r.teamId]} size={compact ? 18 : 22} />
               </td>
-              <td className="num">{r.played}</td>
+              {!compact && <td className="num">{r.played}</td>}
               <td className="num">{r.won}</td>
               <td className="num">{r.lost}</td>
               {!compact && (
@@ -75,10 +75,12 @@ export function StandingsTable({ game, table, only, compact, competitionId, zone
                   <td className="num">{r.pointsAgainst}</td>
                 </>
               )}
-              <td className="num">
-                {r.pointsFor - r.pointsAgainst > 0 ? '+' : ''}
-                {r.pointsFor - r.pointsAgainst}
-              </td>
+              {!compact && (
+                <td className="num">
+                  {r.pointsFor - r.pointsAgainst > 0 ? '+' : ''}
+                  {r.pointsFor - r.pointsAgainst}
+                </td>
+              )}
               <td className="num">
                 <b style={{ fontSize: 15 }}>{r.points}</b>
               </td>

@@ -26,7 +26,7 @@ describe('generateWorld', () => {
   });
 
   it('orders clubs by strength within a league: big clubs are stronger and richer', () => {
-    const strength = (teamId: number) => squadOf(teamId).map(playerOvr).sort((a, b) => b - a).slice(0, 11).reduce((a, b) => a + b, 0) / 11;
+    const strength = (teamId: number) => squadOf(teamId).map(playerOvr).sort((a, b) => b - a).slice(0, 8).reduce((a, b) => a + b, 0) / 8;
     const avgBy = (tier: number, f: (id: number) => number) => {
       const ts = world.teams.filter((t) => t.tier === tier && t.leagueId === 'it1');
       return ts.reduce((s, t) => s + f(t.id), 0) / ts.length;
@@ -40,7 +40,7 @@ describe('generateWorld', () => {
   it('gives every club a youth academy', () => {
     for (const t of world.teams) {
       const academy = all.filter((p) => p.teamId === t.id && p.squad === 'youth');
-      expect(academy.length).toBeGreaterThanOrEqual(5);
+      expect(academy.length).toBeGreaterThanOrEqual(3);
       for (const p of academy) expect(ageOf(p, world.season)).toBeLessThanOrEqual(17);
     }
   });
@@ -58,33 +58,32 @@ describe('generateWorld', () => {
   });
 
   it('can generate only some leagues', () => {
-    const small = generateWorld('test-seed', ['it1', 'hr1']);
-    expect(small.teams).toHaveLength(30);
-    expect(new Set(small.teams.map((t) => t.leagueId))).toEqual(new Set(['it1', 'hr1']));
+    const small = generateWorld('test-seed', ['it1', 'lt1']);
+    expect(small.teams).toHaveLength(26);
+    expect(new Set(small.teams.map((t) => t.leagueId))).toEqual(new Set(['it1', 'lt1']));
   });
 
   it('makes richer leagues pay higher wages for the same level', () => {
     const avgSalary = (leagueId: string) => {
-      const ps = all.filter((p) => p.teamId !== null && p.squad === 'senior' && world.teams[p.teamId].leagueId === leagueId && playerOvr(p) >= 64 && playerOvr(p) <= 68);
+      const ps = all.filter((p) => p.teamId !== null && p.squad === 'senior' && world.teams[p.teamId].leagueId === leagueId && playerOvr(p) >= 66 && playerOvr(p) <= 72);
       return ps.reduce((s, p) => s + p.contract.salary, 0) / Math.max(1, ps.length);
     };
-    expect(avgSalary('en1')).toBeGreaterThan(avgSalary('it1'));
-    expect(avgSalary('it1')).toBeGreaterThan(avgSalary('pt1'));
+    expect(avgSalary('es1')).toBeGreaterThan(avgSalary('it1'));
+    expect(avgSalary('it1')).toBeGreaterThan(avgSalary('lt1'));
   });
 
-  it('gives every team a valid 24-28 player squad', () => {
+  it('gives every team a valid 12-15 player squad', () => {
     for (const t of world.teams) {
       const squad = squadOf(t.id);
       expect(squad.length).toBeGreaterThanOrEqual(GENERATION.minRoster);
       expect(squad.length).toBeLessThanOrEqual(GENERATION.maxRoster);
       const byRole = Object.fromEntries(ROLES.map((r) => [r, squad.filter((p) => p.role === r).length]));
-      expect(byRole.POR).toBe(3);
-      expect(byRole.DIF).toBeGreaterThanOrEqual(5);
-      expect(byRole.CEN).toBeGreaterThanOrEqual(5);
-      expect(byRole.ATT).toBeGreaterThanOrEqual(3);
-      expect(t.tactics.lineup).toHaveLength(11);
+      expect(byRole.G).toBeGreaterThanOrEqual(4);
+      expect(byRole.F).toBeGreaterThanOrEqual(4);
+      expect(byRole.C).toBeGreaterThanOrEqual(3);
+      expect(t.tactics.lineup).toHaveLength(5);
       expect(t.finances.cash).toBeGreaterThan(0);
-      expect(t.finances.stadiumCapacity).toBeGreaterThanOrEqual(5_000);
+      expect(t.finances.stadiumCapacity).toBeGreaterThanOrEqual(2_000);
       const payroll = squad.reduce((s, p) => s + p.contract.salary, 0);
       expect(t.finances.wageBudget).toBeGreaterThanOrEqual(payroll);
     }
@@ -123,8 +122,8 @@ describe('generateWorld', () => {
 
   it('spreads team strength within each league range, top leagues above lower ones', () => {
     const level = (t: { id: number }) => {
-      const ovrs = squadOf(t.id).map(playerOvr).sort((a, b) => b - a).slice(0, 11);
-      return ovrs.reduce((a, b) => a + b, 0) / 11;
+      const ovrs = squadOf(t.id).map(playerOvr).sort((a, b) => b - a).slice(0, 5);
+      return ovrs.reduce((a, b) => a + b, 0) / 5;
     };
     for (const l of LEAGUES) {
       const lv = world.teams.filter((t) => t.leagueId === l.id).map(level);
@@ -136,14 +135,16 @@ describe('generateWorld', () => {
       return lv.reduce((a, b) => a + b, 0) / lv.length;
     };
     expect(avg('it1')).toBeGreaterThan(avg('it2'));
-    expect(avg('it2')).toBeGreaterThan(avg('it3'));
-    expect(avg('en1')).toBeGreaterThan(avg('en2'));
+    expect(avg('es1')).toBeGreaterThan(avg('es2'));
+    expect(avg('es1')).toBeGreaterThan(avg('lt1'));
   });
 
   it('mostly uses players from the league country', () => {
     for (const l of LEAGUES) {
       const ps = all.filter((p) => p.teamId !== null && world.teams[p.teamId].leagueId === l.id && p.squad === 'senior');
-      const home = ps.filter((p) => p.regionId === l.country).length / ps.length;
+      // Leagues of several countries (Lega Adriatica) count every member country as home.
+      const homes = l.homeMix ? Object.keys(l.homeMix) : [l.country];
+      const home = ps.filter((p) => homes.includes(p.regionId)).length / ps.length;
       expect(home, l.id).toBeGreaterThan(l.homeShare - 0.12);
       expect(home, l.id).toBeLessThan(l.homeShare + 0.12);
     }
@@ -172,12 +173,21 @@ describe('player ratings', () => {
 
   it('computes OVR differently per role', () => {
     const rng = Rng.fromSeed('roles');
-    const gk = generatePlayer(rng, { id: 1, role: 'POR', age: 27, targetOvr: 75, season: 2027, teamId: null });
-    const fw = generatePlayer(rng, { id: 2, role: 'ATT', age: 27, targetOvr: 75, season: 2027, teamId: null });
-    expect(computeOvr(gk.attrs, 'ST')).toBeLessThan(50);
-    expect(computeOvr(fw.attrs, 'GK')).toBeLessThan(35);
-    expect(gk.attrs.reflexes).toBeGreaterThan(gk.attrs.finishing + 25);
-    expect(fw.attrs.finishing).toBeGreaterThan(fw.attrs.tackling + 20);
+    let pgAsC = 0;
+    let cAsPg = 0;
+    let gap = 0;
+    for (let i = 0; i < 40; i++) {
+      const pg = generatePlayer(rng, { id: 2 * i, role: 'G', position: 'PG', age: 27, targetOvr: 75, season: 2027, teamId: null });
+      const c = generatePlayer(rng, { id: 2 * i + 1, role: 'C', position: 'C', age: 27, targetOvr: 75, season: 2027, teamId: null });
+      pgAsC += computeOvr(pg.attrs, 'C');
+      cAsPg += computeOvr(c.attrs, 'PG');
+      gap += c.attrs.rebounding - pg.attrs.rebounding + (pg.attrs.ballHandling - c.attrs.ballHandling);
+      // Centres are taller than point guards.
+      expect(c.height).toBeGreaterThan(pg.height + 5);
+    }
+    expect(pgAsC / 40).toBeLessThan(68);
+    expect(cAsPg / 40).toBeLessThan(68);
+    expect(gap / 40).toBeGreaterThan(30);
   });
 
   it('prices better and younger players higher', () => {

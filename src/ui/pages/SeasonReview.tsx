@@ -153,7 +153,7 @@ export function SeasonReviewPage() {
                     <td className="small">
                       {l.topScorer && game.players[l.topScorer.playerId] ? (
                         <>
-                          <PlayerLink player={game.players[l.topScorer.playerId]} short /> ({l.topScorer.goals})
+                          <PlayerLink player={game.players[l.topScorer.playerId]} short /> ({dec(l.topScorer.goals / Math.max(1, l.topScorer.games))})
                         </>
                       ) : (
                         '—'

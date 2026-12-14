@@ -11,12 +11,12 @@ import { parseSave, SaveFormatError, serializeSave } from '../engine/save';
 import { finishSeason, startSeason } from '../engine/season/offseason';
 import type { GameState, Player } from '../engine/types';
 
-const newGame = (seed: string) => createGame({ seed, managerName: 'Test', userTeamId: 0, saveId: 'test', now: 0, leagues: ['it1', 'it2', 'it3'] });
+const newGame = (seed: string) => createGame({ seed, managerName: 'Test', userTeamId: 0, saveId: 'test', now: 0, leagues: ['it1', 'it2'] });
 
 function samplePlayers(age: number, n: number, target: number): Player[] {
   const rng = Rng.fromSeed(`sample-${age}`);
   return Array.from({ length: n }, (_, i) =>
-    generatePlayer(rng, { id: i + 1, role: (['DIF', 'CEN', 'ATT', 'POR'] as const)[i % 4], age, targetOvr: target, season: 2027, teamId: null }),
+    generatePlayer(rng, { id: i + 1, role: (['G', 'F', 'C', 'G'] as const)[i % 4], age, targetOvr: target, season: 2027, teamId: null }),
   );
 }
 
@@ -42,7 +42,7 @@ describe('progression', () => {
     const old = samplePlayers(31, 200, 75);
     const changes = old.map((p) => developPlayer(p, 32, rng));
     const avg = changes.reduce((s, x) => s + x, 0) / changes.length;
-    expect(avg).toBeLessThan(-1);
+    expect(avg).toBeLessThan(-0.5);
     expect(avg).toBeGreaterThan(-4);
     expect(changes.some((c) => c > 0)).toBe(true); // some still improve
     expect(expectedChange(70, 70, 26)).toBe(0);
@@ -100,7 +100,7 @@ describe('season transitions', () => {
   let leftId = -1;
   let afterRenewal: { renewedTeam: number | null; renewedRetired: boolean; leftTeam: number | null } | null = null;
   const leagueLevel = (s: GameState) =>
-    s.teams.reduce((sum, t) => sum + squadOf(s, t.id).map(playerOvr).sort((a, b) => b - a).slice(0, 11).reduce((a, b) => a + b, 0) / 11, 0) /
+    s.teams.reduce((sum, t) => sum + squadOf(s, t.id).map(playerOvr).sort((a, b) => b - a).slice(0, 8).reduce((a, b) => a + b, 0) / 8, 0) /
     s.teams.length;
 
   beforeAll(() => {
@@ -110,7 +110,7 @@ describe('season transitions', () => {
     snapshots.push({ level: leagueLevel(g), season: g.meta.season });
     // Two young regulars whose contracts end with the first season.
     const young = squadOf(g, 0)
-      .filter((p) => p.role !== 'POR' && ageOf(p, g.meta.season) <= 26)
+      .filter((p) => p.role !== 'C' && ageOf(p, g.meta.season) <= 26)
       .slice(0, 2);
     for (const p of young) p.contract.expiresSeason = g.meta.season;
     for (let i = 0; i < SEASONS; i++) {
@@ -142,12 +142,12 @@ describe('season transitions', () => {
     expect(g.meta.season).toBe(2027 + SEASONS);
     expect(g.meta.phase).toBe('regular');
     expect(g.history.filter((h) => h.competitionId === 'it1')).toHaveLength(SEASONS);
-    // One summary per competition (Serie A, B, three Serie C groups) per season.
-    expect(g.history).toHaveLength(SEASONS * 5);
-    expect(g.fixtures.filter((f) => f.season === g.meta.season && f.competitionId === 'it1')).toHaveLength(380);
-    expect(g.fixtures.filter((f) => f.season === g.meta.season && f.competitionId.startsWith('it'))).toHaveLength(380 * 5);
-    // Coppa Italia: 44 clubs, 20 byes, 12 first-round ties.
-    expect(g.fixtures.filter((f) => f.season === g.meta.season && f.competitionId === 'cup-it')).toHaveLength(12);
+    // One summary per league (Serie A, Serie A2) per season.
+    expect(g.history).toHaveLength(SEASONS * 2);
+    // 16 teams, home and away: 240 games each; playoffs and the cup are drawn later.
+    expect(g.fixtures.filter((f) => f.season === g.meta.season && f.competitionId === 'it1')).toHaveLength(240);
+    expect(g.fixtures.filter((f) => f.season === g.meta.season && f.competitionId.startsWith('it'))).toHaveLength(480);
+    expect(g.fixtures.filter((f) => f.season === g.meta.season && f.competitionId === 'cup-it')).toHaveLength(0);
     expect(Object.keys(g.results)).toHaveLength(0);
     expect(() => finishSeason(g)).toThrow();
     expect(() => startSeason(g)).toThrow();
@@ -155,9 +155,13 @@ describe('season transitions', () => {
 
   it('records awards and history', () => {
     for (const h of g.history.filter((x) => x.competitionId === 'it1')) {
-      expect(h.table).toHaveLength(20);
-      expect(h.awards.championId).toBe(h.table[0].teamId);
-      expect(h.awards.topScorer!.goals).toBeGreaterThan(10);
+      expect(h.table).toHaveLength(16);
+      // The title goes to the playoff winner, one of the top 8.
+      expect(h.table.slice(0, 8).map((r) => r.teamId)).toContain(h.awards.championId);
+      // Top scorer: total points and games; 14-30 points a game.
+      const ts = h.awards.topScorer!;
+      expect(ts.goals / ts.games).toBeGreaterThan(14);
+      expect(ts.goals / ts.games).toBeLessThan(30);
       expect(h.awards.bestPlayer).not.toBeNull();
     }
     const veteran = Object.values(g.players).find((p) => p.history.length === SEASONS)!;
@@ -184,9 +188,9 @@ describe('season transitions', () => {
       else {
         expect(squad.length).toBeGreaterThanOrEqual(GENERATION.minRoster);
         expect(squad.length).toBeLessThanOrEqual(GENERATION.maxRoster);
-        expect(squad.filter((p) => p.role === 'DIF').length).toBeGreaterThanOrEqual(6);
+        expect(squad.filter((p) => p.role === 'G').length).toBeGreaterThanOrEqual(4);
       }
-      expect(squad.filter((p) => p.role === 'POR').length).toBeGreaterThanOrEqual(2);
+      expect(squad.filter((p) => p.role === 'C').length).toBeGreaterThanOrEqual(2);
       expect(squad.every((p) => p.contract.expiresSeason >= g.meta.season)).toBe(true);
       expect(t.tactics.lineup.every((id) => id === null || squad.some((p) => p.id === id))).toBe(true);
     }
@@ -203,7 +207,7 @@ describe('season transitions', () => {
   it('keeps the league level stable over the years', () => {
     const first = snapshots[0].level;
     for (const s of snapshots) {
-      expect(Math.abs(s.level - first), `season ${s.season}`).toBeLessThan(2.5);
+      expect(Math.abs(s.level - first), `season ${s.season} ${snapshots.map((x) => x.level.toFixed(1)).join(' ')}`).toBeLessThan(2.5);
     }
   });
 

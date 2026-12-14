@@ -397,7 +397,9 @@ export function finishSeason(state: GameState): SeasonReport {
     for (const p of squad.filter((x) => x.contract.expiresSeason < season && !x.loan)) {
       const important = ranked.indexOf(p) < CONTRACTS.keepTopN || ageOf(p, season) <= CONTRACTS.keepYoungAge;
       const newSalary = salaryDemand(playerOvr(p), ageOf(p, season), wf);
-      const affordable = clubPayroll(state, team.id) - p.contract.salary + newSalary <= team.finances.wageBudget;
+      // Key players get some leeway on the wage budget (clubs stretch to keep them).
+      const budget = team.finances.wageBudget * (important ? CONTRACTS.keyPlayerBudgetSlack : 1);
+      const affordable = clubPayroll(state, team.id) - p.contract.salary + newSalary <= budget;
       if (affordable && (important || !rng.chance(CONTRACTS.releaseChance))) {
         p.contract = { salary: newSalary, expiresSeason: season + rng.int(1, 4) - 1 };
       } else {

@@ -9,7 +9,7 @@
  * These functions MUTATE the state they receive.
  */
 
-import { FATIGUE, FINANCE, MATCH, TRAINING } from '../config';
+import { FATIGUE, FINANCE, INTL, MATCH, TRAINING } from '../config';
 import { advanceEurope, euroMatchMoney, isEuroComp } from '../europe/europe';
 import { formFactor, processDayFinances } from '../finance/finance';
 import { internationalBreak } from '../intl/intl';
@@ -248,7 +248,10 @@ export function playDay(state: GameState): number | null {
     trainFirstTeams(state, Rng.fromSeed(`${state.meta.seed}:team-training:${state.meta.season}:${day}`), sessions);
   }
   if (leagueDay) {
-    internationalBreak(state, day);
+    // FIBA windows fall after a fixed matchday; with a calendar that skips
+    // that day the window is played after the first league day past it.
+    const previous = state.fixtures.reduce((m, f) => (f.season === state.meta.season && Number.isInteger(f.day) && f.day < day && f.day > m ? f.day : m), 0);
+    for (const b of INTL.breaks) if (b > previous && b <= day) internationalBreak(state, b);
     // CPU clubs well below expectations may change coach.
     cpuCoachReview(state, day);
   }

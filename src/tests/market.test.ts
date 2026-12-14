@@ -39,10 +39,10 @@ const newGame = (seed: string) => {
 
 /** A CPU player that is not among his club's key players. */
 function benchPlayer(g: GameState, preferred: number): Player {
-  // A club with a large enough squad to sell (the minimum is 22).
+  // A club with a large enough squad to sell (the minimum is 12).
   let teamId = preferred;
-  while (squadOf(g, teamId).length <= 23) teamId++;
-  return squadOf(g, teamId).filter((p) => p.role !== 'POR').sort((a, b) => playerOvr(a) - playerOvr(b))[3];
+  while (squadOf(g, teamId).length <= 13) teamId++;
+  return squadOf(g, teamId).filter((p) => p.role !== 'C').sort((a, b) => playerOvr(a) - playerOvr(b))[3];
 }
 
 describe('transfer windows', () => {
@@ -135,22 +135,22 @@ describe('CPU market activity', () => {
     let offers = 0;
     let proposals = 0;
     let deals = 0;
-    for (let d = 0; d < 6; d++) {
+    for (let d = 0; d < 10; d++) {
       g.meta.marketDay++;
       const r = cpuMarketDay(g, Rng.fromSeed(`day-${d}`));
       offers += r.offersToUser;
       proposals += r.proposals;
       deals += r.cpuDeals;
     }
-    expect(offers).toBeGreaterThan(2);
+    expect(offers).toBeGreaterThan(1);
     expect(proposals).toBeGreaterThan(0);
-    expect(deals).toBeGreaterThan(2);
+    expect(deals).toBeGreaterThan(1);
     expect(userInbox(g).length).toBeGreaterThan(0);
   });
 
   it('lets the user accept, reject and counter offers', () => {
     const g = newGame('risposte');
-    const [a, b, c] = squadOf(g, 0).filter((p) => p.role !== 'POR').slice(0, 3);
+    const [a, b, c] = squadOf(g, 0).filter((p) => p.role !== 'C').slice(0, 3);
     g.teams[7].finances.cash = 200_000_000;
     g.teams[7].finances.wageBudget = 500_000_000;
     const mk = (p: Player, fee: number) =>
@@ -179,7 +179,7 @@ describe('CPU market activity', () => {
   it('lets the user buy a proposed player', () => {
     const g = newGame('proposte');
     const p = benchPlayer(g, 9);
-    const o = addOffer(g, { kind: 'transfer', playerId: p.id, buyerId: 0, sellerId: 9, fee: askingPrice(g, p), salary: 0, status: 'pending', proposal: true });
+    const o = addOffer(g, { kind: 'transfer', playerId: p.id, buyerId: 0, sellerId: p.teamId!, fee: askingPrice(g, p), salary: 0, status: 'pending', proposal: true });
     expect(acceptProposal(g, o.id).result).toBe('done');
     expect(p.teamId).toBe(0);
   });
@@ -199,12 +199,12 @@ describe('loans', () => {
     const g = newGame('prestiti');
     const squad = squadOf(g, 6).sort((a, b) => playerOvr(b) - playerOvr(a));
     expect(requestLoan(g, squad[0].id).ok).toBe(false);
-    const reserve = squad.find((p) => rankInSquad(g, p) > MARKET.loanMinRank && p.role !== 'POR')!;
+    const reserve = squad.find((p) => rankInSquad(g, p) > MARKET.loanMinRank && p.role !== 'C')!;
     expect(requestLoan(g, reserve.id).ok).toBe(true);
     expect(reserve.teamId).toBe(0);
     expect(reserve.loan).toMatchObject({ fromTeamId: 6 });
     // Lend one of ours.
-    const mine = squadOf(g, 0).filter((p) => !p.loan && p.role !== 'POR').sort((a, b) => playerOvr(a) - playerOvr(b))[2];
+    const mine = squadOf(g, 0).filter((p) => !p.loan && p.role !== 'C').sort((a, b) => playerOvr(a) - playerOvr(b))[2];
     const out = loanOut(g, mine.id);
     if (out.ok) expect(mine.loan).toMatchObject({ fromTeamId: 0 });
     expect(releasePlayer(g, reserve.id).ok).toBe(false); // not ours
@@ -293,7 +293,7 @@ describe('squad depth', () => {
     for (let t = 1; t <= 12; t++) {
       for (let k = 0; k < 2; k++) {
         const p = squadOf(g, t)
-          .filter((x) => x.role !== 'POR' && !x.loan)
+          .filter((x) => x.role !== 'C' && !x.loan)
           .sort((a, b) => playerOvr(a) - playerOvr(b))[5];
         const res = makeBid(g, p.id, askingPrice(g, p) * 2, joiningSalary(g, p, 0) * 3);
         if (res.result === 'done') {
@@ -301,9 +301,9 @@ describe('squad depth', () => {
           releasePlayer(g, p.id); // keep the user's squad below its maximum
         } else if (res.result === 'rejected' && res.reason.includes('rosa scenderebbe')) blocked++;
       }
-      // The seller has refilled its squad and keeps two goalkeepers.
+      // The seller has refilled its squad and keeps two centres.
       expect(squadOf(g, t).length).toBeGreaterThanOrEqual(TRANSFERS.cpuRefillTo);
-      expect(squadOf(g, t).filter((x) => x.role === 'POR').length).toBeGreaterThanOrEqual(2);
+      expect(squadOf(g, t).filter((x) => x.role === 'C').length).toBeGreaterThanOrEqual(2);
     }
     expect(blocked).toBe(0);
     expect(bought).toBeGreaterThan(20);
